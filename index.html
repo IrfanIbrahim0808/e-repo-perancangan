@@ -4,6 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>e-Repo Perancangan — PPD Muar</title>
+  <meta name="description" content="Repositori fail berpusat Sektor Perancangan, Pejabat Pendidikan Daerah Muar: data sekolah, pelan strategik dan infrastruktur.">
+  <meta name="theme-color" content="#003366">
+  <link rel="icon" type="image/png" href="logo-ppd.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -12,14 +15,15 @@
 <body>
 
 <div id="spm-app"></div>
+<noscript><p style="padding:24px;text-align:center">e-Repo memerlukan JavaScript. Sila aktifkan JavaScript pada pelayar anda.</p></noscript>
 
 <!-- Custom Alert Dialog Markup -->
 <div id="siscSystemAlert">
   <div class="sisc-alert-backdrop"></div>
-  <div class="sisc-alert-box">
+  <div class="sisc-alert-box" role="alertdialog" aria-modal="true" aria-labelledby="siscAlertTitle">
     <div class="sisc-alert-icon">!</div>
     <div>
-      <div class="sisc-alert-title">MESEJ SISTEM</div>
+      <div class="sisc-alert-title" id="siscAlertTitle">MESEJ SISTEM</div>
       <div class="sisc-alert-message" id="siscAlertText"></div>
     </div>
     <button class="sisc-alert-ok" onclick="closeSiscAlert()" type="button">OK</button>
@@ -29,9 +33,9 @@
 <!-- Custom Delete Confirmation Dialog Markup -->
 <div id="siscConfirmModal">
   <div class="sisc-alert-backdrop"></div>
-  <div class="sisc-confirm-box">
-    <div class="sisc-confirm-title">PADAM PAUTAN?</div>
-    <div class="sisc-confirm-message">Adakah anda pasti ingin memadam pautan ini secara kekal?</div>
+  <div class="sisc-confirm-box" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="sisc-confirm-title" id="confirmTitle">PADAM PAUTAN?</div>
+    <div class="sisc-confirm-message" id="confirmText">Adakah anda pasti ingin memadam pautan ini secara kekal?</div>
     <div class="sisc-confirm-actions">
       <button class="btn-cancel-del" onclick="closeConfirmModal()" type="button">BATAL</button>
       <button class="btn-execute-del" onclick="executeDelete()" type="button">PADAM</button>
