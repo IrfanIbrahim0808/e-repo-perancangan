@@ -508,3 +508,27 @@ button.branch-card { font: inherit; width: 100%; }
   color: #ffffff;
   transform: translateY(-1px);
 }
+
+
+/* ---- Breadcrumb ---- */
+.crumb-navigation { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.crumb-link {
+  background: none; border: none; padding: 4px 6px; border-radius: 6px;
+  color: var(--primary); font-size: 13px; font-weight: 600;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.crumb-link:hover { background: #edf5ff; transform: none; }
+.sep { color: var(--muted); }
+
+/* ---- Modal polish ---- */
+.modal-box h3 { margin: 0 0 14px; color: var(--primary); font-size: 16px; font-weight: 800; }
+.modal-box p { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+.modal-actions + .modal-actions { margin-top: 10px; }
+
+/* ---- Respect reduced motion ---- */
+@media (prefers-reduced-motion: reduce) {
+  .carousel-slide { animation: none; }
+  .header .carousel-slide:first-of-type { opacity: 1; transform: none; }
+  *, *::before, *::after { transition: none !important; }
+  button:hover, .activity-card:hover, .branch-card:hover { transform: none; }
+}
