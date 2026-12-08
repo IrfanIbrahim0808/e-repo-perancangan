@@ -426,3 +426,60 @@ button.branch-card { font: inherit; width: 100%; }
 .sisc-alert-ok, .btn-cancel-del { color: var(--primary); border-color: var(--primary-light); }
 .btn-execute-del { background: var(--danger); color: #fff; border-color: var(--danger); }
 .modal-box { max-height: 90vh; overflow-y: auto; margin: 0 14px; }
+
+
+/* Download button and advanced resource filters */
+.toolbar-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.filter-select {
+  padding: 10px 12px;
+  border: 1px solid var(--cream-border);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 13px;
+  min-width: 125px;
+}
+
+.activity-actions .btn-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 12px;
+  border: 1px solid #b9d2ef;
+  border-radius: 8px;
+  background: #edf5ff;
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.activity-actions .btn-download:hover {
+  background: #dcecff;
+  border-color: var(--primary-light);
+}
+
+@media (max-width: 600px) {
+  .toolbar-controls {
+    width: 100%;
+    justify-content: stretch;
+  }
+
+  .toolbar-controls .search-input,
+  .toolbar-controls .filter-select {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .toolbar-controls .btn-add {
+    width: 100%;
+  }
+}
