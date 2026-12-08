@@ -38,6 +38,7 @@ const sb = window.supabase.createClient(
   let sortBy = "new";
   let homeStats = null;
   let movingResource = null;
+  let activityRows = null;
 
   // ---------- Helpers ----------
 
@@ -114,10 +115,15 @@ const sb = window.supabase.createClient(
   // ---------- Helper tambahan ----------
 
   // Label jenis fail Google Drive berdasarkan URL.
-  function driveType(url) {
-    const u = url || "";
-    let path = u.toLowerCase();
-    try { path = new URL(u).pathname.toLowerCase(); } catch {}
+  function driveType(url, override) {
+    const orig = url || "";
+    const u = override ? "" : orig;
+    let path = orig.toLowerCase();
+    try { path = new URL(orig).pathname.toLowerCase(); } catch {}
+    if (override === "pdf") path = ".pdf";
+    else if (override === "word") path = ".docx";
+    else if (override === "excel") path = ".xlsx";
+    else if (override === "powerpoint") path = ".pptx";
 
     const page = (c, fold, inner) =>
       `<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">` +
@@ -145,6 +151,14 @@ const sb = window.supabase.createClient(
     if (u.includes("/folders/")) return {
       label: "FOLDER DRIVE", sub: "Google Drive", bg: "linear-gradient(135deg,#f1f3f4,#e2e6e9)",
       icon: '<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><path fill="#5F6368" d="M4 12a4 4 0 0 1 4-4h12l4 5h16a4 4 0 0 1 4 4v19a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><path fill="#9AA0A6" d="M4 19h40l-5 17a4 4 0 0 1-4 3H8a4 4 0 0 1-4-4z"/></svg>'
+    };
+    if (override === "image" || /\.(png|jpe?g|gif|webp|svg)$/.test(path)) return {
+      label: "GAMBAR", sub: "Imej", bg: "linear-gradient(135deg,#e6f6f7,#cfeaed)",
+      icon: page("#00897B", "#80CBC4", letter("IMG"))
+    };
+    if (override === "video" || /\.(mp4|mov|webm)$/.test(path)) return {
+      label: "VIDEO", sub: "Video", bg: "linear-gradient(135deg,#fbe9f0,#f4cfdd)",
+      icon: page("#C2185B", "#F48FB1", letter("VID"))
     };
     if (path.endsWith(".pdf")) return {
       label: "PDF", sub: "Dokumen PDF", bg: "linear-gradient(135deg,#fdeeee,#f9d6d6)",
@@ -234,6 +248,7 @@ const sb = window.supabase.createClient(
     if (pendingDeleteId === null || deleting) return;
 
     const id = pendingDeleteId;
+    const delItem = resources.find(x => String(x.id) === String(id));
     deleting = true;
     window.closeConfirmModal();
 
@@ -255,6 +270,8 @@ const sb = window.supabase.createClient(
         );
         return;
       }
+
+      logActivity("padam", delItem ? delItem.title : "");
 
       await loadResources(view.category);
       render();
@@ -316,6 +333,9 @@ async function saveResource(fields) {
     link: fields.link || "",
     year: fields.year ? Number(fields.year) : null,
     uploaded_by: fields.author || "Staf Perancangan",
+    ...(fields.item_type === "document"
+      ? { file_type: fields.file_type || null, tags: fields.tags || [], description: fields.description || null }
+      : {}),
     item_type: fields.item_type || editingResource?.item_type || "document",
     parent_id: editingResource
       ? editingResource.parent_id
@@ -464,7 +484,10 @@ async function saveResource(fields) {
         link: url,
         year: year,
         author: author,
-        item_type: "document"
+        item_type: "document",
+        file_type: document.getElementById("f-ftype")?.value || null,
+        tags: parseTags(document.getElementById("f-tags")?.value),
+        description: (document.getElementById("f-desc")?.value || "").trim().slice(0, 300)
       };
     }
   
@@ -476,6 +499,8 @@ async function saveResource(fields) {
       const ok = await saveResource(fields);
   
       if (!ok) return;
+
+      logActivity(editingResource ? "kemas kini" : "tambah", fields.title);
   
       view.showModal = false;
       view.formType = null;
@@ -623,6 +648,11 @@ else if (action === "folder") {
       doMove();
     } else if (action === "export") {
       exportCsv();
+    } else if (action === "tag") {
+      searchQuery = el.dataset.tag || "";
+      render();
+    } else if (action === "log") {
+      openLog();
     }
   });
 
@@ -660,6 +690,7 @@ else if (action === "folder") {
       return;
     }
     view.showModal = false;
+    logActivity("pindah", movingResource.title);
     movingResource = null;
     await loadResources(view.category);
     render();
@@ -676,9 +707,9 @@ else if (action === "folder") {
       if (/^[=+\-@]/.test(t)) t = "'" + t;
       return '"' + t.replace(/"/g, '""') + '"';
     };
-    const head = ["Tajuk", "Kategori", "Folder", "Tahun", "Dimuat naik oleh", "Pautan", "Tarikh ditambah"];
+    const head = ["Tajuk", "Kategori", "Folder", "Tahun", "Dimuat naik oleh", "Pautan", "Tag", "Penerangan", "Tarikh ditambah"];
     const lines = [head.map(cell).join(",")].concat(
-      rows.map(r => [r.title, r.category, pathOf(r), r.year, r.uploaded_by, r.link, r.created_at].map(cell).join(","))
+      rows.map(r => [r.title, r.category, pathOf(r), r.year, r.uploaded_by, r.link, (r.tags || []).join("; "), r.description, r.created_at].map(cell).join(","))
     );
     const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
     const a = document.createElement("a");
@@ -749,6 +780,50 @@ else if (action === "folder") {
         <span>${esc(r.category)}${r.year ? ", " + esc(r.year) : ""}</span>
       </li>`).join("")}</ul>
     </section>`;
+  }
+
+  // ---------- Tag, jenis fail, log aktiviti ----------
+
+  const FILE_TYPES = [
+    ["", "Auto-kesan"], ["pdf", "PDF"], ["word", "Word"], ["excel", "Excel"],
+    ["powerpoint", "PowerPoint"], ["image", "Gambar"], ["video", "Video"]
+  ];
+
+  function parseTags(text) {
+    const out = [];
+    String(text || "").split(",").forEach(t => {
+      const v = t.trim().slice(0, 30);
+      if (v && !out.some(x => x.toLowerCase() === v.toLowerCase())) out.push(v);
+    });
+    return out.slice(0, 8);
+  }
+
+  async function logActivity(action, title) {
+    if (!session) return;
+    try {
+      await sb.from("activity_log").insert({
+        user_email: session.user.email,
+        action: action,
+        item_title: title || "",
+        category: view.category || ""
+      });
+    } catch (e) {}
+  }
+
+  async function openLog() {
+    activityRows = null;
+    editingResource = null;
+    view.showModal = true;
+    view.formType = "log";
+    render();
+    const { data, error } = await sb
+      .from("activity_log")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(50);
+    activityRows = error ? [] : data;
+    if (error) showSiscAlert("Log tidak dapat dimuatkan. Pastikan SQL telah dijalankan: " + error.message);
+    if (view.formType === "log" && view.showModal) render();
   }
 
   // ---------- Keyboard ----------
@@ -825,7 +900,7 @@ else if (action === "folder") {
   // Tiada bar log masuk dalam versi ujian ini.
   function authBar() {
     return `<div class="auth-bar">${session
-      ? `<span>${esc(session.user.email)}</span><button type="button" class="btn-nav" data-action="logout">Log keluar</button>`
+      ? `<span>${esc(session.user.email)}</span><button type="button" class="btn-nav" data-action="log">Log aktiviti</button><button type="button" class="btn-nav" data-action="logout">Log keluar</button>`
       : `<button type="button" class="btn-nav" data-action="login">Log masuk staf</button>`}</div>`;
   }
 
@@ -890,7 +965,7 @@ function crumb() {
   }
 
   function screenHome() {
-    return screenHomeCards() + recentHtml();
+    return screenHomeCards() + (window.renderDemografi ? window.renderDemografi() : "") + recentHtml();
   }
 
   function screenHomeCards() {
@@ -924,7 +999,7 @@ function galleryHtml() {
   const globalSearch = Boolean(q || searchYear);
 
   const filtered = resources.filter(r =>
-    String(r.title ?? "").toLowerCase().includes(q) &&
+    [r.title, r.description, (r.tags || []).join(" ")].join(" ").toLowerCase().includes(q) &&
     (!searchYear || String(r.year ?? "") === searchYear) &&
     (
       globalSearch ||
@@ -998,7 +1073,7 @@ function galleryHtml() {
     // Document cards retain the existing Google Drive link.
     const href = safeUrl(r.link);
     const downloadHref = href ? getDriveDownloadUrl(href) : null;
-    const typeInfo = driveType(href);
+    const typeInfo = driveType(href, r.file_type);
 
     return `
       <div class="activity-card">
@@ -1018,6 +1093,8 @@ function galleryHtml() {
               ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${title}</a>`
               : title}
           </h3>
+          ${r.description ? `<p class="activity-desc">${esc(r.description)}</p>` : ""}
+          ${(r.tags || []).length ? `<div class="tag-row">${r.tags.map(t => `<button type="button" class="tag-chip" data-action="tag" data-tag="${esc(t)}">#${esc(t)}</button>`).join("")}</div>` : ""}
 
           <div class="activity-meta">
             ${r.year ? `Tahun: ${esc(r.year)}<br>` : ""}
@@ -1120,6 +1197,22 @@ function modal() {
     </div>`;
   }
 
+  if (formType === "log") {
+    return `<div class="modal-overlay" data-action="overlay">
+      <div class="modal-box">
+        <h3>LOG AKTIVITI</h3>
+        <div class="log-list">${activityRows === null
+          ? "<p>Memuatkan...</p>"
+          : activityRows.length
+            ? activityRows.map(a => `<div class="log-row"><strong>${esc(a.action)}</strong> ${esc(a.item_title)}<span>${esc(a.user_email)}, ${esc(new Date(a.created_at).toLocaleString("ms-MY"))}</span></div>`).join("")
+            : "<p>Tiada rekod.</p>"}</div>
+        <div class="modal-actions">
+          <button type="button" data-action="close-modal">Tutup</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
   if (formType === "choose") {
     return `<div class="modal-overlay" data-action="overlay">
       <div class="modal-box">
@@ -1192,6 +1285,23 @@ function modal() {
         <input
           id="f-author"
           value="${esc(r?.uploaded_by)}">
+      </div>
+
+      <div class="modal-field">
+        <label for="f-ftype">Jenis Fail</label>
+        <select id="f-ftype" class="filter-select" style="width:100%">
+          ${FILE_TYPES.map(([v, t]) => `<option value="${v}" ${(r?.file_type || "") === v ? "selected" : ""}>${t}</option>`).join("")}
+        </select>
+      </div>
+
+      <div class="modal-field">
+        <label for="f-tags">Tag (asingkan dengan koma)</label>
+        <input id="f-tags" value="${esc((r?.tags || []).join(", "))}" placeholder="laporan, EMIS, 2026">
+      </div>
+
+      <div class="modal-field">
+        <label for="f-desc">Penerangan ringkas</label>
+        <textarea id="f-desc" rows="3" maxlength="300">${esc(r?.description)}</textarea>
       </div>
 
       <div class="modal-actions">
