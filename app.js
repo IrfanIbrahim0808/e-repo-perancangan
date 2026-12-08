@@ -538,6 +538,16 @@ async function saveResource(fields) {
       return;
     }
 
+    if (action !== "sb-open") root.classList.remove("sb-open");
+    if (action === "sb-open" || action === "sb-close" || action === "sb-toggle") {
+      sidebarAction(action);
+      return;
+    }
+    if (action === "goto") {
+      gotoSection(el.dataset.target);
+      return;
+    }
+
     if (action === "home") {
       loadToken++;
       loading = false;
@@ -773,7 +783,7 @@ else if (action === "folder") {
     if (!homeStats) return "";
     const recent = homeStats.filter(r => r.item_type !== "folder" && safeUrl(r.link)).slice(0, 6);
     if (!recent.length) return "";
-    return `<section class="spm-recent">
+    return `<section class="spm-recent" id="dm-recent">
       <h2>Terkini ditambah</h2>
       <ul>${recent.map(r => `<li>
         <a href="${esc(safeUrl(r.link))}" target="_blank" rel="noopener noreferrer">${esc(r.title)}</a>
@@ -824,6 +834,81 @@ else if (action === "folder") {
     activityRows = error ? [] : data;
     if (error) showSiscAlert("Log tidak dapat dimuatkan. Pastikan SQL telah dijalankan: " + error.message);
     if (view.formType === "log" && view.showModal) render();
+  }
+
+  // ---------- Bar sisi ----------
+
+  function ico(name) {
+    const P = {
+      home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
+      chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+      target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+      building: '<path d="M4 21V5l8-3 8 3v16"/><path d="M9 21v-5h6v5M9 9h2M13 9h2M9 12h2M13 12h2"/>',
+      users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 5a3.5 3.5 0 010 6.5M18.5 14c1.9.8 3 2.6 3 5"/>',
+      clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+      log: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+      login: '<path d="M15 3h4a2 2 0 012 2v14a2 2 0 01-2 2h-4"/><path d="M10 17l5-5-5-5M15 12H3"/>',
+      logout: '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>',
+      chevron: '<path d="M15 6l-6 6 6 6"/>',
+      menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+      folder: '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>'
+    };
+    return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || P.folder}</svg>`;
+  }
+
+  function sidebarHtml() {
+    const item = (act, label, icon, o = {}) =>
+      `<button type="button" class="sb-item${o.active ? " active" : ""}" data-action="${act}" ${o.attrs || ""} title="${esc(label)}"${o.active ? ' aria-current="page"' : ""}>${ico(icon)}<span class="sb-label">${esc(label)}</span></button>`;
+    const icons = ["chart", "target", "building"];
+    const cats = CATEGORIES.map((c, i) =>
+      item("cat", c, icons[i] || "folder", { active: view.screen !== "home" && view.category === c, attrs: `data-i="${i}"` })
+    ).join("");
+    return `<div class="sb-brand">
+        <img src="logo-ppd.png?v=3" alt="">
+        <div class="sb-brand-text"><strong>e-Repo</strong><span>Sektor Perancangan</span></div>
+        <button type="button" class="sb-collapse" data-action="sb-toggle" aria-label="Kecilkan atau besarkan menu">${ico("chevron")}</button>
+      </div>
+      <nav class="sb-nav" aria-label="Menu utama">
+        ${item("home", "Utama", "home", { active: view.screen === "home" })}
+        <div class="sb-group">Repositori</div>
+        ${cats}
+        <div class="sb-group">Maklumat</div>
+        ${item("goto", "Demografi", "users", { attrs: 'data-target="dm-title"' })}
+        ${item("goto", "Terkini", "clock", { attrs: 'data-target="dm-recent"' })}
+      </nav>
+      <div class="sb-foot">${session
+        ? `<div class="sb-user" title="${esc(session.user.email)}"><span class="sb-avatar">${esc(session.user.email.charAt(0).toUpperCase())}</span><span class="sb-label">${esc(session.user.email)}</span></div>` +
+          item("log", "Log aktiviti", "log") + item("logout", "Log keluar", "logout")
+        : item("login", "Log masuk staf", "login")}</div>`;
+  }
+
+  function sidebarAction(a) {
+    if (a === "sb-open") root.classList.add("sb-open");
+    else if (a === "sb-close") root.classList.remove("sb-open");
+    else {
+      const c = root.classList.toggle("sb-collapsed");
+      try { localStorage.setItem("sb-collapsed", c ? "1" : "0"); } catch (e) {}
+    }
+  }
+
+  // Pergi ke bahagian di laman utama (dari mana-mana skrin).
+  function gotoSection(id) {
+    if (view.screen !== "home") {
+      loadToken++;
+      loading = false;
+      view = { screen: "home" };
+      searchQuery = "";
+      searchYear = "";
+      loadHome();
+      render();
+    }
+    let tries = 0;
+    const go = () => {
+      const t = document.getElementById(id);
+      if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+      else if (tries++ < 25) setTimeout(go, 120);
+    };
+    go();
   }
 
   // ---------- Keyboard ----------
@@ -899,9 +984,7 @@ else if (action === "folder") {
 
   // Tiada bar log masuk dalam versi ujian ini.
   function authBar() {
-    return `<div class="auth-bar">${session
-      ? `<span>${esc(session.user.email)}</span><button type="button" class="btn-nav" data-action="log">Log aktiviti</button><button type="button" class="btn-nav" data-action="logout">Log keluar</button>`
-      : `<button type="button" class="btn-nav" data-action="login">Log masuk staf</button>`}</div>`;
+    return "";
   }
 
   
@@ -1315,14 +1398,22 @@ function modal() {
   // ---------- Initialise website ----------
 
   root.innerHTML =
-    header() +
-    `<div id="spm-view"></div>` +
-    `<footer class="home-footer">
-      <strong>SEKTOR PERANCANGAN — PPD MUAR</strong>
-    </footer>`;
+    `<aside id="spm-sidebar" class="sb" aria-label="Menu sisi"></aside>` +
+    `<div class="sb-overlay" data-action="sb-close"></div>` +
+    `<div class="spm-content">` +
+      `<button type="button" class="sb-burger" data-action="sb-open" aria-label="Buka menu">${ico("menu")}<span>e-Repo Perancangan</span></button>` +
+      header() +
+      `<div id="spm-view"></div>` +
+      `<footer class="home-footer"><strong>SEKTOR PERANCANGAN — PPD MUAR</strong></footer>` +
+    `</div>`;
+  try {
+    if (localStorage.getItem("sb-collapsed") === "1") root.classList.add("sb-collapsed");
+  } catch (e) {}
 
   function render() {
     syncHash();
+    const sbEl = document.getElementById("spm-sidebar");
+    if (sbEl) sbEl.innerHTML = sidebarHtml();
     const target = document.getElementById("spm-view");
     if (!target) return;
 

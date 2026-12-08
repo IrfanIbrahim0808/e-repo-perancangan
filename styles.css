@@ -672,3 +672,68 @@ button.branch-card { font: inherit; width: 100%; }
   .dm-range-pin { left: var(--l); transition: none; }
   .dm-range-pin::after { animation: none; }
 }
+
+
+/* ---- Bar sisi ---- */
+#spm-app { max-width: none; margin: 0; flex-direction: row; box-shadow: none; background: var(--bg); }
+.spm-content { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 100vh; background: #fff; }
+#dm-title, #dm-recent { scroll-margin-top: 90px; }
+
+.sb { width: 264px; flex: none; position: sticky; top: 0; height: 100vh; z-index: 50; display: flex; flex-direction: column;
+  background: linear-gradient(180deg, #00264d, var(--primary-dark)); color: #cfe0f3; border-right: 1px solid rgba(255,255,255,.08);
+  transition: width .25s ease, transform .25s ease; overflow: hidden; }
+.sb-brand { display: flex; align-items: center; gap: 10px; padding: 18px 16px 14px; }
+.sb-brand img { width: 38px; height: 38px; object-fit: contain; flex: none; }
+.sb-brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.sb-brand-text strong { color: #fff; font-size: 18px; font-weight: 800; }
+.sb-brand-text span { font-size: 11px; color: #8fb0d4; white-space: nowrap; }
+.sb-collapse { margin-left: auto; width: 30px; height: 30px; display: grid; place-items: center; flex: none;
+  background: transparent; border: 0; color: #9db6d3; border-radius: 8px; }
+.sb-collapse:hover { background: rgba(255,255,255,.1); color: #fff; transform: none; }
+.sb-collapse svg { width: 18px; height: 18px; transition: transform .25s; }
+
+.sb-nav { flex: 1; overflow-y: auto; padding: 6px 12px; }
+.sb-group { margin: 20px 14px 6px; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #7f9cc0; }
+.sb-item { position: relative; display: flex; align-items: center; gap: 14px; width: 100%; margin: 2px 0; padding: 11px 14px;
+  border: 0; border-radius: 12px; background: transparent; box-shadow: none; color: #cfe0f3;
+  font: 600 14px/1.3 'Inter', sans-serif; text-align: left; }
+.sb-item svg { flex: none; }
+.sb-item:hover { background: rgba(255,255,255,.08); color: #fff; transform: none; }
+.sb-item.active { background: rgba(255,255,255,.14); color: #fff; }
+.sb-item.active::before { content: ""; position: absolute; left: -12px; top: 50%; width: 4px; height: 24px; margin-top: -12px;
+  border-radius: 0 4px 4px 0; background: #f0a30a; }
+.sb-item:focus-visible, .sb-collapse:focus-visible, .sb-burger:focus-visible { outline: 2px solid #f0a30a; outline-offset: 2px; }
+
+.sb-foot { padding: 12px; border-top: 1px solid rgba(255,255,255,.1); }
+.sb-user { display: flex; align-items: center; gap: 12px; padding: 6px 14px 10px; font-size: 12.5px; color: #9db6d3; }
+.sb-user .sb-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-avatar { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 50%;
+  background: #f0a30a; color: #3b2a00; font-weight: 800; font-size: 13px; }
+
+.sb-burger, .sb-overlay { display: none; }
+
+@media (min-width: 901px) {
+  #spm-app.sb-collapsed .sb { width: 78px; }
+  #spm-app.sb-collapsed .sb-label, #spm-app.sb-collapsed .sb-brand-text { display: none; }
+  #spm-app.sb-collapsed .sb-brand { flex-direction: column; padding: 16px 0 10px; gap: 8px; }
+  #spm-app.sb-collapsed .sb-collapse { margin: 0; }
+  #spm-app.sb-collapsed .sb-collapse svg { transform: rotate(180deg); }
+  #spm-app.sb-collapsed .sb-group { height: 1px; margin: 14px 10px; padding: 0; font-size: 0; background: rgba(255,255,255,.12); }
+  #spm-app.sb-collapsed .sb-item { justify-content: center; padding: 11px 0; }
+  #spm-app.sb-collapsed .sb-item.active::before { left: -12px; }
+  #spm-app.sb-collapsed .sb-user { justify-content: center; padding: 6px 0 10px; }
+}
+
+@media (max-width: 900px) {
+  .sb { position: fixed; left: 0; top: 0; width: 290px; max-width: 86vw; transform: translateX(-100%); }
+  #spm-app.sb-open .sb { transform: none; box-shadow: 8px 0 30px rgba(0, 20, 40, .35); }
+  .sb-collapse { display: none; }
+  .sb-overlay { position: fixed; inset: 0; z-index: 40; background: rgba(0, 20, 40, .55); }
+  #spm-app.sb-open .sb-overlay { display: block; }
+  .sb-burger { display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 30; width: 100%;
+    padding: 12px 16px; border: 0; border-radius: 0; background: var(--primary-dark); color: #fff; font: 700 15px 'Inter', sans-serif; }
+  .sb-burger:hover { transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) { .sb { transition: none; } }
+@media print { .sb, .sb-burger, .sb-overlay { display: none !important; } }
