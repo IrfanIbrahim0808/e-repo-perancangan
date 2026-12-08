@@ -27,6 +27,7 @@ const sb = window.supabase.createClient(
   };
   let resources = [];
   let searchQuery = "";
+  let searchYear = "";
   let editingResource = null;
   let pendingDeleteId = null;
   let loading = false;
@@ -67,6 +68,43 @@ const sb = window.supabase.createClient(
     return match && match[1]
       ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(match[1])}&sz=w600`
       : null;
+  }
+
+  // Build a direct download/export URL for common Google Drive file types.
+  // The file must be shared with the person attempting to download it.
+  function getDriveDownloadUrl(driveUrl) {
+    const validUrl = safeUrl(driveUrl);
+    if (!validUrl) return null;
+
+    let parsed;
+    try {
+      parsed = new URL(validUrl);
+    } catch {
+      return null;
+    }
+
+    const path = parsed.pathname;
+    const match =
+      validUrl.match(/[?&]id=([^&]+)/) ||
+      validUrl.match(/\/(?:file|document|spreadsheets|presentation)\/d\/([^/?#]+)/);
+
+    if (path.includes("/folders/") || !match || !match[1]) return null;
+
+    const fileId = decodeURIComponent(match[1]);
+
+    if (path.includes("/document/d/")) {
+      return `https://docs.google.com/document/d/${encodeURIComponent(fileId)}/export?format=docx`;
+    }
+
+    if (path.includes("/spreadsheets/d/")) {
+      return `https://docs.google.com/spreadsheets/d/${encodeURIComponent(fileId)}/export?format=xlsx`;
+    }
+
+    if (path.includes("/presentation/d/")) {
+      return `https://docs.google.com/presentation/d/${encodeURIComponent(fileId)}/export?format=pptx`;
+    }
+
+    return `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`;
   }
 
   // ---------- System messages ----------
@@ -260,6 +298,7 @@ async function saveResource(fields) {
 };
 
     searchQuery = "";
+    searchYear = "";
     resources = [];
     loading = true;
     render();
@@ -381,6 +420,7 @@ async function saveResource(fields) {
       loading = false;
       view = { screen: "home" };
       searchQuery = "";
+      searchYear = "";
       render();
     }
     else if (action === "cat") {
@@ -406,10 +446,12 @@ else if (action === "folder") {
 
     view.folderId = parentId ?? null;
     searchQuery = "";
+    searchYear = "";
     render();
   } else {
     view.folderId = null;
     searchQuery = "";
+    searchYear = "";
     render();
   }
 
@@ -421,6 +463,7 @@ else if (action === "folder") {
   if (folder && folder.item_type === "folder") {
     view.folderId = folder.id;
     searchQuery = "";
+    searchYear = "";
     render();
   }
 
@@ -470,6 +513,14 @@ else if (action === "folder") {
 
     searchQuery = e.target.value;
 
+    const gallery = document.getElementById("gallery");
+    if (gallery) gallery.innerHTML = galleryHtml();
+  });
+
+  root.addEventListener("change", e => {
+    if (e.target.id !== "year-filter") return;
+
+    searchYear = e.target.value;
     const gallery = document.getElementById("gallery");
     if (gallery) gallery.innerHTML = galleryHtml();
   });
@@ -595,6 +646,7 @@ function galleryHtml() {
 
   const filtered = resources.filter(r =>
     String(r.title ?? "").toLowerCase().includes(q) &&
+    (!searchYear || String(r.year ?? "") === searchYear) &&
     (
       r.parent_id == null
         ? view.folderId == null
@@ -652,6 +704,7 @@ function galleryHtml() {
 
     // Document cards retain the existing Google Drive link.
     const href = safeUrl(r.link);
+    const downloadHref = href ? getDriveDownloadUrl(href) : null;
 
     return `
       <div class="activity-card">
@@ -685,6 +738,7 @@ function galleryHtml() {
           <div class="activity-actions">
             <button type="button" data-action="edit" data-id="${id}">Edit</button>
             <button type="button" class="btn-del" data-action="del" data-id="${id}">Padam</button>
+            ${downloadHref ? `<a class="btn-download" href="${esc(downloadHref)}" target="_blank" rel="noopener noreferrer">↓ Muat Turun</a>` : ""}
           </div>
         </div>
       </div>`;
@@ -699,17 +753,25 @@ function galleryHtml() {
           <h2>${esc(view.category)}</h2>
         </div>
 
-        <div>
+        <div class="toolbar-controls">
           <input
             id="search"
             class="search-input"
-            placeholder="Cari..."
+            placeholder="Cari tajuk..."
             value="${esc(searchQuery)}"
             aria-label="Cari tajuk">
 
-             <button type="button" class="btn-add" data-action="add">
-           + Tambah
-        </button>
+          <select id="year-filter" class="filter-select" aria-label="Tapis mengikut tahun">
+            <option value="">Semua Tahun</option>
+            ${[...new Set(resources.map(r => r.year).filter(y => y !== null && y !== undefined && String(y).trim() !== ""))]
+              .sort((a, b) => Number(b) - Number(a))
+              .map(y => `<option value="${esc(y)}" ${String(y) === searchYear ? "selected" : ""}>${esc(y)}</option>`)
+              .join("")}
+          </select>
+
+          <button type="button" class="btn-add" data-action="add">
+            + Tambah
+          </button>
         </div>
       </div>
 
