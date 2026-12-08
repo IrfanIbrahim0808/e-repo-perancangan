@@ -34,6 +34,10 @@ const sb = window.supabase.createClient(
   let loadToken = 0;
   let saving = false;
   let deleting = false;
+  let session = null;
+  let sortBy = "new";
+  let homeStats = null;
+  let movingResource = null;
 
   // ---------- Helpers ----------
 
@@ -112,11 +116,57 @@ const sb = window.supabase.createClient(
   // Label jenis fail Google Drive berdasarkan URL.
   function driveType(url) {
     const u = url || "";
-    if (u.includes("/document/")) return { label: "GOOGLE DOCS", sub: "Dokumen" };
-    if (u.includes("/spreadsheets/")) return { label: "GOOGLE SHEETS", sub: "Hamparan" };
-    if (u.includes("/presentation/")) return { label: "GOOGLE SLIDES", sub: "Pembentangan" };
-    if (u.includes("/folders/")) return { label: "GOOGLE DRIVE", sub: "Folder Drive" };
-    return { label: "GOOGLE DRIVE", sub: "Fail" };
+    let path = u.toLowerCase();
+    try { path = new URL(u).pathname.toLowerCase(); } catch {}
+
+    const page = (c, fold, inner) =>
+      `<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true">` +
+      `<path fill="${c}" d="M12 4h17l9 9v29a2 2 0 0 1-2 2H12a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/>` +
+      `<path fill="${fold}" d="M29 4l9 9h-7a2 2 0 0 1-2-2z"/>${inner}</svg>`;
+    const letter = t =>
+      `<text x="24" y="36" text-anchor="middle" font-size="${t.length > 1 ? 10 : 17}" font-weight="800" fill="#fff" font-family="Inter,Arial,sans-serif">${t}</text>`;
+
+    if (u.includes("/document/")) return {
+      label: "GOOGLE DOCS", sub: "Dokumen", bg: "linear-gradient(135deg,#eef4ff,#dbe8fd)",
+      icon: page("#4285F4", "#A1C2FA", '<path fill="#fff" d="M15 22h18v2.5H15zm0 6h18v2.5H15zm0 6h12v2.5H15z"/>')
+    };
+    if (u.includes("/spreadsheets/")) return {
+      label: "GOOGLE SHEETS", sub: "Hamparan", bg: "linear-gradient(135deg,#ecf8f1,#d5efe0)",
+      icon: page("#0F9D58", "#87CEAC", '<path fill="#fff" d="M15 21h18v15H15z"/><path fill="#0F9D58" d="M16.5 22.5h6v3h-6zm8 0h7.5v3h-7.5zm-8 5h6v3h-6zm8 0h7.5v3h-7.5zm-8 5h6v2.5h-6zm8 0h7.5v2.5h-7.5z"/>')
+    };
+    if (u.includes("/presentation/")) return {
+      label: "GOOGLE SLIDES", sub: "Pembentangan", bg: "linear-gradient(135deg,#fff8e1,#fdeebd)",
+      icon: page("#F4B400", "#FADA80", '<path fill="#fff" d="M15 21h18v14H15z"/><path fill="#F4B400" d="M17 23h14v10H17z"/>')
+    };
+    if (u.includes("/forms/")) return {
+      label: "GOOGLE FORMS", sub: "Borang", bg: "linear-gradient(135deg,#f3eefb,#e4d9f5)",
+      icon: page("#7248B9", "#B39DDB", '<path fill="#fff" d="M16 22h3v3h-3zm6 .25h11v2.5H22zM16 28h3v3h-3zm6 .25h11v2.5H22z"/>')
+    };
+    if (u.includes("/folders/")) return {
+      label: "FOLDER DRIVE", sub: "Google Drive", bg: "linear-gradient(135deg,#f1f3f4,#e2e6e9)",
+      icon: '<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><path fill="#5F6368" d="M4 12a4 4 0 0 1 4-4h12l4 5h16a4 4 0 0 1 4 4v19a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z"/><path fill="#9AA0A6" d="M4 19h40l-5 17a4 4 0 0 1-4 3H8a4 4 0 0 1-4-4z"/></svg>'
+    };
+    if (path.endsWith(".pdf")) return {
+      label: "PDF", sub: "Dokumen PDF", bg: "linear-gradient(135deg,#fdeeee,#f9d6d6)",
+      icon: page("#E53935", "#EF9A9A", letter("PDF"))
+    };
+    if (/\.docx?$/.test(path)) return {
+      label: "MICROSOFT WORD", sub: "Dokumen", bg: "linear-gradient(135deg,#ecf1fa,#d9e3f5)",
+      icon: page("#2B579A", "#8FA9D6", letter("W"))
+    };
+    if (/\.xlsx?$/.test(path)) return {
+      label: "MICROSOFT EXCEL", sub: "Hamparan", bg: "linear-gradient(135deg,#e9f5ee,#d2eadb)",
+      icon: page("#217346", "#8CC4A3", letter("X"))
+    };
+    if (/\.pptx?$/.test(path)) return {
+      label: "MICROSOFT POWERPOINT", sub: "Pembentangan", bg: "linear-gradient(135deg,#fcede8,#f6d6cc)",
+      icon: page("#D24726", "#EDA391", letter("P"))
+    };
+    // Pautan fail Drive biasa tidak mendedahkan jenis fail dalam URL.
+    return {
+      label: "GOOGLE DRIVE", sub: "Fail", bg: "",
+      icon: '<svg viewBox="0 0 48 48" width="48" height="48" aria-hidden="true"><path fill="#4285F4" d="M16 6h10L11 33H1z"/><path fill="#34A853" d="M16 6h10l16 27H31z"/><path fill="#FBBC04" d="M1 33h30l-5 9H6z"/><path fill="#188038" d="M31 33h11l-5 9H26z"/></svg>'
+    };
   }
 
   // ID folder ini + semua item di dalamnya (rekursif).
@@ -467,6 +517,7 @@ async function saveResource(fields) {
       loadToken++;
       loading = false;
       view = { screen: "home" };
+      loadHome();
       searchQuery = "";
       searchYear = "";
       render();
@@ -551,8 +602,154 @@ else if (action === "folder") {
       render();
     } else if (action === "save") {
       onSave(el);
+    } else if (action === "login") {
+      editingResource = null;
+      view.showModal = true;
+      view.formType = "login";
+      render();
+    } else if (action === "do-login") {
+      doLogin(el);
+    } else if (action === "logout") {
+      sb.auth.signOut();
+    } else if (action === "move") {
+      movingResource = resources.find(r => String(r.id) === el.dataset.id) || null;
+      if (movingResource) {
+        editingResource = null;
+        view.showModal = true;
+        view.formType = "move";
+        render();
+      }
+    } else if (action === "do-move") {
+      doMove();
+    } else if (action === "export") {
+      exportCsv();
     }
   });
+
+  // ---------- Login, pindah, eksport, laluan URL ----------
+
+  async function doLogin(btn) {
+    const email = document.getElementById("f-email").value.trim();
+    const password = document.getElementById("f-pass").value;
+    if (!email || !password) {
+      showSiscAlert("Sila masukkan emel dan kata laluan.");
+      return;
+    }
+    btn.disabled = true;
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    btn.disabled = false;
+    if (error) {
+      showSiscAlert("Log masuk gagal: " + error.message);
+      return;
+    }
+    view.showModal = false;
+    render();
+  }
+
+  async function doMove() {
+    if (!movingResource) return;
+    const dest = document.getElementById("f-dest").value;
+    const target = resources.find(x => String(x.id) === dest);
+    const { data, error } = await sb
+      .from("resources")
+      .update({ parent_id: target ? target.id : null })
+      .eq("id", movingResource.id)
+      .select();
+    if (error || !data || !data.length) {
+      showSiscAlert("Gagal memindah: " + (error ? error.message : "Semak kebenaran Supabase (RLS)."));
+      return;
+    }
+    view.showModal = false;
+    movingResource = null;
+    await loadResources(view.category);
+    render();
+  }
+
+  function exportCsv() {
+    const rows = resources.filter(r => r.item_type !== "folder");
+    if (!rows.length) {
+      showSiscAlert("Tiada rekod untuk dieksport.");
+      return;
+    }
+    const cell = v => {
+      let t = String(v ?? "");
+      if (/^[=+\-@]/.test(t)) t = "'" + t;
+      return '"' + t.replace(/"/g, '""') + '"';
+    };
+    const head = ["Tajuk", "Kategori", "Folder", "Tahun", "Dimuat naik oleh", "Pautan", "Tarikh ditambah"];
+    const lines = [head.map(cell).join(",")].concat(
+      rows.map(r => [r.title, r.category, pathOf(r), r.year, r.uploaded_by, r.link, r.created_at].map(cell).join(","))
+    );
+    const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "e-repo-" + new Date().toISOString().slice(0, 10) + ".csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
+  async function loadHome() {
+    try {
+      const { data, error } = await sb
+        .from("resources")
+        .select("id,category,title,link,year,item_type,created_at")
+        .order("created_at", { ascending: false });
+      if (!error && data) homeStats = data;
+    } catch (e) {}
+    if (view.screen === "home") render();
+  }
+
+  // URL boleh dikongsi: #c=<kategori>&f=<folder>
+  function syncHash() {
+    const h = view.screen === "home" || !view.category
+      ? ""
+      : "#c=" + CATEGORIES.indexOf(view.category) +
+        (view.folderId != null ? "&f=" + encodeURIComponent(view.folderId) : "");
+    if (location.hash !== h) {
+      history.pushState(null, "", h || location.pathname + location.search);
+    }
+  }
+
+  async function routeFromHash() {
+    const m = location.hash.match(/^#c=(\d+)(?:&f=(.+))?$/);
+    const cat = m ? CATEGORIES[Number(m[1])] : null;
+    if (!cat) {
+      loadToken++;
+      loading = false;
+      view = { screen: "home" };
+      render();
+      loadHome();
+      return;
+    }
+    view = { screen: "dashboard", category: cat, folderId: null };
+    searchQuery = "";
+    searchYear = "";
+    resources = [];
+    loading = true;
+    render();
+    await loadResources(cat);
+    if (m[2]) {
+      const id = decodeURIComponent(m[2]);
+      const f = resources.find(r => String(r.id) === id && r.item_type === "folder");
+      if (f) view.folderId = f.id;
+    }
+    render();
+  }
+
+  function recentHtml() {
+    if (!homeStats) return "";
+    const recent = homeStats.filter(r => r.item_type !== "folder" && safeUrl(r.link)).slice(0, 6);
+    if (!recent.length) return "";
+    return `<section class="spm-recent">
+      <h2>Terkini ditambah</h2>
+      <ul>${recent.map(r => `<li>
+        <a href="${esc(safeUrl(r.link))}" target="_blank" rel="noopener noreferrer">${esc(r.title)}</a>
+        <span>${esc(r.category)}${r.year ? ", " + esc(r.year) : ""}</span>
+      </li>`).join("")}</ul>
+    </section>`;
+  }
 
   // ---------- Keyboard ----------
 
@@ -568,9 +765,16 @@ else if (action === "folder") {
         render();
       }
     } else if (e.key === "Enter" && view.showModal && e.target.tagName === "INPUT") {
-      const saveBtn = root.querySelector('[data-action="save"]');
+      const saveBtn = root.querySelector('[data-action="save"], [data-action="do-login"]');
       if (saveBtn) saveBtn.click();
     }
+  });
+
+  root.addEventListener("change", e => {
+    if (e.target.id !== "sort-select") return;
+    sortBy = e.target.value;
+    const g = document.getElementById("gallery");
+    if (g) g.innerHTML = galleryHtml();
   });
 
   // ---------- Search ----------
@@ -620,7 +824,9 @@ else if (action === "folder") {
 
   // Tiada bar log masuk dalam versi ujian ini.
   function authBar() {
-    return "";
+    return `<div class="auth-bar">${session
+      ? `<span>${esc(session.user.email)}</span><button type="button" class="btn-nav" data-action="logout">Log keluar</button>`
+      : `<button type="button" class="btn-nav" data-action="login">Log masuk staf</button>`}</div>`;
   }
 
   
@@ -684,6 +890,10 @@ function crumb() {
   }
 
   function screenHome() {
+    return screenHomeCards() + recentHtml();
+  }
+
+  function screenHomeCards() {
     return `<div class="spm-main">
       <div class="hero-about">
         <h2>SEKTOR PERANCANGAN</h2>
@@ -696,7 +906,7 @@ function crumb() {
             class="branch-card"
             data-action="cat"
             data-i="${i}">
-            <h3>${esc(category)}</h3>
+            <h3>${esc(category)}</h3>${homeStats ? `<span class="card-count">${homeStats.filter(r => r.category === category && r.item_type !== "folder").length} dokumen</span>` : ""}
           </button>
         `).join("")}
       </div>
@@ -724,7 +934,14 @@ function galleryHtml() {
     )
   );
 
-  filtered.sort((a, b) => (b.item_type === "folder") - (a.item_type === "folder"));
+  const byDate = (a, b) => String(a.created_at).localeCompare(String(b.created_at));
+  filtered.sort((a, b) => {
+    const f = (b.item_type === "folder") - (a.item_type === "folder");
+    if (f) return f;
+    if (sortBy === "az") return String(a.title).localeCompare(String(b.title), "ms");
+    if (sortBy === "year") return (Number(b.year) || 0) - (Number(a.year) || 0);
+    return sortBy === "old" ? byDate(a, b) : byDate(b, a);
+  });
 
   if (!filtered.length) {
     return `<div class="activity-empty">Tiada rekod dijumpai.</div>`;
@@ -733,6 +950,11 @@ function galleryHtml() {
   return filtered.map(r => {
     const id = esc(r.id);
     const title = esc(r.title);
+    const manage = session
+      ? `<button type="button" data-action="edit" data-id="${id}">Edit</button>` +
+        `<button type="button" data-action="move" data-id="${id}">Pindah</button>` +
+        `<button type="button" class="btn-del" data-action="del" data-id="${id}">Padam</button>`
+      : "";
 
     // Folder cards open inside e-Repo.
     if (r.item_type === "folder") {
@@ -768,8 +990,7 @@ function galleryHtml() {
           </button>
 
           <div class="activity-actions">
-            <button type="button" data-action="edit" data-id="${id}">Edit</button>
-            <button type="button" class="btn-del" data-action="del" data-id="${id}">Padam</button>
+            ${manage}
           </div>
         </div>`;
     }
@@ -781,15 +1002,10 @@ function galleryHtml() {
 
     return `
       <div class="activity-card">
-        <div class="activity-image">
+        <div class="activity-image"${typeInfo.bg ? ` style="background:${typeInfo.bg}"` : ""}>
           <div class="drive-preview">
             <div class="drive-icon" aria-hidden="true">
-              <svg viewBox="0 0 48 48" width="48" height="48">
-                <path fill="#4285F4" d="M16 6h10L11 33H1z"/>
-                <path fill="#34A853" d="M16 6h10l16 27H31z"/>
-                <path fill="#FBBC04" d="M1 33h30l-5 9H6z"/>
-                <path fill="#188038" d="M31 33h11l-5 9H26z"/>
-              </svg>
+              ${typeInfo.icon}
             </div>
             <span class="drive-label">${esc(typeInfo.label)}</span>
             <span class="drive-subtitle">${esc(typeInfo.sub)}</span>
@@ -809,8 +1025,7 @@ function galleryHtml() {
           </div>
 
           <div class="activity-actions">
-            <button type="button" data-action="edit" data-id="${id}">Edit</button>
-            <button type="button" class="btn-del" data-action="del" data-id="${id}">Padam</button>
+            ${manage}
             ${downloadHref ? `<a class="btn-download" href="${esc(downloadHref)}" target="_blank" rel="noopener noreferrer">↓ Muat Turun</a>` : ""}
           </div>
         </div>
@@ -842,9 +1057,12 @@ function galleryHtml() {
               .join("")}
           </select>
 
-          <button type="button" class="btn-add" data-action="add">
-            + Tambah
-          </button>
+          <select id="sort-select" class="filter-select" aria-label="Susun">
+            ${[["new", "Terbaru"], ["old", "Terlama"], ["az", "A–Z"], ["year", "Tahun"]]
+              .map(([v, t]) => `<option value="${v}" ${v === sortBy ? "selected" : ""}>${t}</option>`).join("")}
+          </select>
+          <button type="button" class="btn-nav" data-action="export">⬇ CSV</button>
+          ${session ? `<button type="button" class="btn-add" data-action="add">+ Tambah</button>` : ""}
         </div>
       </div>
 
@@ -862,6 +1080,46 @@ function modal() {
     : (view.formType || "choose");
 
   // Choose what to add
+  if (view.formType === "move" && movingResource && !editingResource) {
+    const blocked = descendantIds(movingResource.id).map(String);
+    const opts = resources
+      .filter(x => x.item_type === "folder" && !blocked.includes(String(x.id)))
+      .map(x => ({ id: x.id, name: [pathOf(x), x.title].filter(Boolean).join(" / ") }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const cur = String(movingResource.parent_id ?? "");
+    return `<div class="modal-overlay" data-action="overlay">
+      <div class="modal-box">
+        <h3>PINDAH KE FOLDER</h3>
+        <p>${esc(movingResource.title)}</p>
+        <div class="modal-field">
+          <label for="f-dest">Folder destinasi</label>
+          <select id="f-dest" class="filter-select" style="width:100%">
+            <option value="">(Utama) ${esc(view.category)}</option>
+            ${opts.map(o => `<option value="${esc(o.id)}" ${String(o.id) === cur ? "selected" : ""}>${esc(o.name)}</option>`).join("")}
+          </select>
+        </div>
+        <div class="modal-actions">
+          <button type="button" data-action="close-modal">Batal</button>
+          <button type="button" class="btn-save" data-action="do-move">Pindah</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  if (formType === "login") {
+    return `<div class="modal-overlay" data-action="overlay">
+      <div class="modal-box">
+        <h3>LOG MASUK STAF</h3>
+        <div class="modal-field"><label for="f-email">Emel</label><input id="f-email" type="email" autocomplete="username"></div>
+        <div class="modal-field"><label for="f-pass">Kata laluan</label><input id="f-pass" type="password" autocomplete="current-password"></div>
+        <div class="modal-actions">
+          <button type="button" data-action="close-modal">Batal</button>
+          <button type="button" class="btn-save" data-action="do-login">Log masuk</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
   if (formType === "choose") {
     return `<div class="modal-overlay" data-action="overlay">
       <div class="modal-box">
@@ -954,6 +1212,7 @@ function modal() {
     </footer>`;
 
   function render() {
+    syncHash();
     const target = document.getElementById("spm-view");
     if (!target) return;
 
@@ -964,10 +1223,18 @@ function modal() {
       (view.showModal ? modal() : "");
 
     if (view.showModal) {
-      const first = document.getElementById("f-title");
+      const first = document.getElementById("f-title") || document.getElementById("f-email");
       if (first) first.focus();
     }
   }
 
-  render();
+  const setSession = sess => {
+    const changed = (sess && sess.user && sess.user.id) !== (session && session.user && session.user.id);
+    session = sess;
+    if (changed) render();
+  };
+  sb.auth.getSession().then(({ data }) => setSession(data.session)).catch(() => {});
+  sb.auth.onAuthStateChange((_event, sess) => setSession(sess));
+  window.addEventListener("popstate", routeFromHash);
+  routeFromHash();
 })();

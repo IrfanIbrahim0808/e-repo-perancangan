@@ -532,3 +532,23 @@ button.branch-card { font: inherit; width: 100%; }
   *, *::before, *::after { transition: none !important; }
   button:hover, .activity-card:hover, .branch-card:hover { transform: none; }
 }
+
+
+/* ---- Home: counts + recent ---- */
+.card-count { display: block; margin-top: 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.spm-recent { max-width: 900px; margin: 30px auto 40px; padding: 0 20px; }
+.spm-recent h2 { color: var(--primary); font-size: 18px; font-weight: 800; margin: 0 0 12px; }
+.spm-recent ul { list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid var(--cream-border); border-radius: 14px; }
+.spm-recent li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.spm-recent li:last-child { border-bottom: 0; }
+.spm-recent li a { color: var(--primary); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.spm-recent li a:hover { text-decoration: underline; }
+.spm-recent li span { color: var(--muted); font-size: 12px; text-align: right; }
+
+/* ---- Print ---- */
+@media print {
+  .carousel-slide, .carousel-overlay, .auth-bar, .toolbar-controls, .activity-actions, .home-footer, .spm-crumb { display: none !important; }
+  .header { background: #fff !important; box-shadow: none; }
+  .header h1, .header p { color: #000; }
+  .activity-card { break-inside: avoid; box-shadow: none; }
+}
