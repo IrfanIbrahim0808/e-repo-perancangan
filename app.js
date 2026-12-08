@@ -107,6 +107,44 @@ const sb = window.supabase.createClient(
     return `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`;
   }
 
+  // ---------- Helper tambahan ----------
+
+  // Label jenis fail Google Drive berdasarkan URL.
+  function driveType(url) {
+    const u = url || "";
+    if (u.includes("/document/")) return { label: "GOOGLE DOCS", sub: "Dokumen" };
+    if (u.includes("/spreadsheets/")) return { label: "GOOGLE SHEETS", sub: "Hamparan" };
+    if (u.includes("/presentation/")) return { label: "GOOGLE SLIDES", sub: "Pembentangan" };
+    if (u.includes("/folders/")) return { label: "GOOGLE DRIVE", sub: "Folder Drive" };
+    return { label: "GOOGLE DRIVE", sub: "Fail" };
+  }
+
+  // ID folder ini + semua item di dalamnya (rekursif).
+  function descendantIds(id) {
+    const ids = [id];
+    for (let i = 0; i < ids.length; i++) {
+      resources.forEach(r => {
+        if (
+          r.parent_id != null &&
+          String(r.parent_id) === String(ids[i]) &&
+          !ids.some(x => String(x) === String(r.id))
+        ) ids.push(r.id);
+      });
+    }
+    return ids;
+  }
+
+  // Laluan folder bagi sesuatu item, contoh: "2026 / Laporan".
+  function pathOf(r) {
+    const names = [];
+    let p = resources.find(x => String(x.id) === String(r.parent_id));
+    while (p && names.length < 20) {
+      names.unshift(p.title);
+      p = resources.find(x => String(x.id) === String(p.parent_id));
+    }
+    return names.join(" / ");
+  }
+
   // ---------- System messages ----------
 
   window.showSiscAlert = msg => {
@@ -124,6 +162,14 @@ const sb = window.supabase.createClient(
 
   const requestDelete = id => {
     pendingDeleteId = id;
+    const item = resources.find(x => String(x.id) === String(id));
+    const isFolder = item && item.item_type === "folder";
+    const extra = isFolder ? descendantIds(id).length - 1 : 0;
+    document.getElementById("confirmTitle").textContent =
+      isFolder ? "PADAM FOLDER?" : "PADAM PAUTAN?";
+    document.getElementById("confirmText").textContent = isFolder
+      ? "Folder ini" + (extra ? ` dan ${extra} item di dalamnya` : "") + " akan dipadam secara kekal."
+      : "Adakah anda pasti ingin memadam pautan ini secara kekal?";
     document.getElementById("siscConfirmModal").classList.add("show");
   };
 
@@ -145,7 +191,7 @@ const sb = window.supabase.createClient(
       const { data, error } = await sb
         .from("resources")
         .delete()
-        .eq("id", id)
+        .in("id", descendantIds(id))
         .select();
 
       if (error) {
@@ -317,11 +363,13 @@ async function saveResource(fields) {
     const title = titleInput ? titleInput.value.trim() : "";
   
     if (!title) {
-      showSiscAlert("Please enter a title or folder name.");
+      showSiscAlert("Sila masukkan tajuk atau nama folder.");
       return;
     }
   
-    const isFolder = !editingResource && view.formType === "folder";
+    const isFolder = editingResource
+      ? editingResource.item_type === "folder"
+      : view.formType === "folder";
   
     let fields;
   
@@ -330,7 +378,7 @@ async function saveResource(fields) {
         title: title,
         link: "",
         year: "",
-        author: "Staf Perancangan",
+        author: editingResource?.uploaded_by || "Staf Perancangan",
         item_type: "folder"
       };
     } else {
@@ -343,7 +391,7 @@ async function saveResource(fields) {
       const author = authorInput ? authorInput.value.trim() : "";
   
       if (!link) {
-        showSiscAlert("Please enter the Google Drive link.");
+        showSiscAlert("Sila masukkan pautan Google Drive.");
         return;
       }
   
@@ -351,13 +399,13 @@ async function saveResource(fields) {
   
       if (!url) {
         showSiscAlert(
-          "The link must start with https:// or http://"
+          "Pautan mesti bermula dengan https:// atau http://"
         );
         return;
       }
   
-      if (year && !Number.isInteger(Number(year))) {
-        showSiscAlert("Please enter a valid year.");
+      if (year && (!Number.isInteger(Number(year)) || Number(year) < 1990 || Number(year) > 2100)) {
+        showSiscAlert("Sila masukkan tahun yang sah (1990–2100).");
         return;
       }
   
@@ -372,7 +420,7 @@ async function saveResource(fields) {
   
     saving = true;
     btn.disabled = true;
-    btn.textContent = "Saving...";
+    btn.textContent = "Menyimpan...";
   
     try {
       const ok = await saveResource(fields);
@@ -506,6 +554,25 @@ else if (action === "folder") {
     }
   });
 
+  // ---------- Keyboard ----------
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") {
+      if (document.getElementById("siscConfirmModal").classList.contains("show")) {
+        window.closeConfirmModal();
+      } else if (document.getElementById("siscSystemAlert").classList.contains("show")) {
+        window.closeSiscAlert();
+      } else if (view.showModal) {
+        view.showModal = false;
+        editingResource = null;
+        render();
+      }
+    } else if (e.key === "Enter" && view.showModal && e.target.tagName === "INPUT") {
+      const saveBtn = root.querySelector('[data-action="save"]');
+      if (saveBtn) saveBtn.click();
+    }
+  });
+
   // ---------- Search ----------
 
   root.addEventListener("input", e => {
@@ -544,7 +611,7 @@ else if (action === "folder") {
       <div class="carousel-slide" style="background-image: url('bg-3.jpg'); animation-delay: 10s;"></div>
       <div class="carousel-overlay"></div>
       <div class="header-content">
-        <img src="logo-ppd.png?v=2" alt="Logo Rasmi PPD Muar" class="header-logo">
+        <img src="logo-ppd.png?v=3" alt="Logo Rasmi PPD Muar" class="header-logo">
         <h1>SEKTOR PERANCANGAN</h1>
         <p>Pejabat Pendidikan Daerah Muar</p>
       </div>
@@ -644,15 +711,20 @@ function galleryHtml() {
 
   const q = searchQuery.toLowerCase();
 
+  const globalSearch = Boolean(q || searchYear);
+
   const filtered = resources.filter(r =>
     String(r.title ?? "").toLowerCase().includes(q) &&
     (!searchYear || String(r.year ?? "") === searchYear) &&
     (
-      r.parent_id == null
+      globalSearch ||
+      (r.parent_id == null
         ? view.folderId == null
-        : String(r.parent_id) === String(view.folderId)
+        : String(r.parent_id) === String(view.folderId))
     )
   );
+
+  filtered.sort((a, b) => (b.item_type === "folder") - (a.item_type === "folder"));
 
   if (!filtered.length) {
     return `<div class="activity-empty">Tiada rekod dijumpai.</div>`;
@@ -683,7 +755,7 @@ function galleryHtml() {
                   </svg>
                 </div>
                 <span class="drive-label">FOLDER</span>
-                <span class="drive-subtitle">Click to open</span>
+                <span class="drive-subtitle">Klik untuk buka</span>
               </div>
             </div>
             <div class="activity-body">
@@ -705,6 +777,7 @@ function galleryHtml() {
     // Document cards retain the existing Google Drive link.
     const href = safeUrl(r.link);
     const downloadHref = href ? getDriveDownloadUrl(href) : null;
+    const typeInfo = driveType(href);
 
     return `
       <div class="activity-card">
@@ -718,8 +791,8 @@ function galleryHtml() {
                 <path fill="#188038" d="M31 33h11l-5 9H26z"/>
               </svg>
             </div>
-            <span class="drive-label">GOOGLE DRIVE</span>
-            <span class="drive-subtitle">Folder &amp; Documents</span>
+            <span class="drive-label">${esc(typeInfo.label)}</span>
+            <span class="drive-subtitle">${esc(typeInfo.sub)}</span>
           </div>
         </div>
 
@@ -732,7 +805,7 @@ function galleryHtml() {
 
           <div class="activity-meta">
             ${r.year ? `Tahun: ${esc(r.year)}<br>` : ""}
-            Oleh: ${esc(r.uploaded_by || "Staf Perancangan")}
+            Oleh: ${esc(r.uploaded_by || "Staf Perancangan")}${globalSearch ? `<br>Lokasi: ${esc(pathOf(r) || "Utama")}` : ""}
           </div>
 
           <div class="activity-actions">
@@ -784,7 +857,9 @@ function galleryHtml() {
  
 function modal() {
   const r = editingResource;
-  const formType = editingResource ? "document" : (view.formType || "choose");
+  const formType = editingResource
+    ? (editingResource.item_type === "folder" ? "folder" : "document")
+    : (view.formType || "choose");
 
   // Choose what to add
   if (formType === "choose") {
@@ -813,15 +888,15 @@ function modal() {
   if (formType === "folder") {
     return `<div class="modal-overlay" data-action="overlay">
       <div class="modal-box">
-        <h3>CIPTA FOLDER</h3>
+        <h3>${r ? "UBAH NAMA FOLDER" : "CIPTA FOLDER"}</h3>
 
         <div class="modal-field">
           <label for="f-title">Nama Folder</label>
-          <input id="f-title" placeholder="Contoh: 2026">
+          <input id="f-title" value="${esc(r?.title)}" placeholder="Contoh: 2026" autocomplete="off">
         </div>
 
         <div class="modal-actions">
-          <button type="button" data-action="add">Kembali</button>
+          <button type="button" data-action="${r ? "close-modal" : "add"}">${r ? "Batal" : "Kembali"}</button>
           <button type="button" class="btn-save" data-action="save">Simpan</button>
         </div>
       </div>
@@ -887,6 +962,11 @@ function modal() {
       crumb() +
       (view.screen === "home" ? screenHome() : screenDashboard()) +
       (view.showModal ? modal() : "");
+
+    if (view.showModal) {
+      const first = document.getElementById("f-title");
+      if (first) first.focus();
+    }
   }
 
   render();
