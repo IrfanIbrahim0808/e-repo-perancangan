@@ -483,3 +483,28 @@ button.branch-card { font: inherit; width: 100%; }
     width: 100%;
   }
 }
+
+/* Improved Download Button */
+.activity-actions a.btn-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid #00509e;
+  border-radius: 8px;
+  background: #00509e;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+
+.activity-actions a.btn-download:hover {
+  background: #003366;
+  border-color: #003366;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
