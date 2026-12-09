@@ -943,7 +943,7 @@ else if (action === "folder") {
       profile = { role: "staff", active: true };   // jadual profiles belum dicipta: berfungsi seperti sebelum ini
     } else if (!data || data.active === false) {
       profile = null;
-      showSiscAlert(!data ? "Akaun anda belum didaftarkan. Sila hubungi admin." : "Akaun anda telah dinyahaktifkan. Sila hubungi admin.");
+      showSiscAlert(!data ? "Akaun " + session.user.email + " belum didaftarkan dalam sistem. Sila minta admin mendaftarkan akaun anda." : "Akaun anda telah dinyahaktifkan. Sila hubungi admin.");
       sb.auth.signOut();
       return;
     } else {
