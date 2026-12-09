@@ -575,6 +575,8 @@ async function saveResource(fields) {
         b.classList.toggle("on", on);
         b.setAttribute("aria-selected", on);
       });
+      const tabs = document.querySelector(".lg-tabs");
+      if (tabs) tabs.dataset.on = loginAs;
       const e = document.getElementById("lp-err");
       if (e) e.textContent = "";
       return;
@@ -1153,28 +1155,25 @@ else if (action === "folder") {
       `<button type="button" role="tab" class="lg-tab${loginAs === role ? " on" : ""}" aria-selected="${loginAs === role}" data-action="lp-tab" data-role="${role}">${label}</button>`;
     return `<section class="lg">
       <aside class="lg-left">
-        <div class="lg-brand">
-          <div class="lg-badge">ER</div>
-          <div><strong>PEJABAT PENDIDIKAN DAERAH MUAR</strong><span>Sektor Perancangan</span></div>
-        </div>
+        <div class="lg-brand"><img class="lg-logo" src="logo-ppd.png?v=3" alt="Kementerian Pendidikan Malaysia, Pejabat Pendidikan Daerah Muar"></div>
         <div class="lg-hero">
           <span class="lg-eyebrow">Pusat repositori digital</span>
           <h1 class="lg-title">e-Repo</h1>
           <h2>Repositori Fail<br>Sektor Perancangan</h2>
           <p>Pusat repositori berpusat untuk pengurusan data, pelan strategik dan infrastruktur pendidikan PPD Muar.</p>
           <div class="lg-stats">
-            <div><strong>${sch}</strong><span>Sekolah</span></div>
-            <div><strong>${CATEGORIES.length}</strong><span>Kategori repositori</span></div>
+            <div><strong data-lgcount="${sch}">${sch}</strong><span>Sekolah</span></div>
+            <div><strong data-lgcount="${CATEGORIES.length}">${CATEGORIES.length}</strong><span>Kategori repositori</span></div>
           </div>
         </div>
         <small>© ${new Date().getFullYear()} PPD Muar. Hak cipta terpelihara.</small>
       </aside>
       <main class="lg-right">
-        <div class="lg-card">
+        <div class="lg-card${loginMsg ? " shake" : ""}">
           <span class="lg-kicker">Portal rasmi e-Repo</span>
           <h2>Selamat Datang</h2>
           <p class="lg-sub">Sila log masuk untuk mengakses sistem.</p>
-          <div class="lg-tabs" role="tablist">${tab("user", "Pengguna")}${tab("admin", "Pentadbir")}</div>
+          <div class="lg-tabs" role="tablist" data-on="${loginAs}">${tab("user", "Pengguna")}${tab("admin", "Pentadbir")}</div>
           <label for="lp-email">Emel</label>
           <input id="lp-email" type="email" autocomplete="username" placeholder="CONTOH: nama@contoh.com">
           <label for="lp-pass">Kata Laluan</label>
@@ -1199,6 +1198,7 @@ else if (action === "folder") {
     loginMsg = "";
     view = { screen: "login" };
     render();
+    lgAnimate();
     setTimeout(() => { const e = document.getElementById("lp-email"); if (e) e.focus(); }, 50);
   }
 
@@ -1208,15 +1208,18 @@ else if (action === "folder") {
     const err = document.getElementById("lp-err");
     err.textContent = "";
     loginMsg = "";
-    if (!email || !password) { err.textContent = "Sila masukkan emel dan kata laluan."; return; }
+    if (!email || !password) { err.textContent = "Sila masukkan emel dan kata laluan."; shakeCard(); return; }
     btn.disabled = true;
     btn.textContent = "Sedang log masuk...";
+    btn.classList.add("loading");
     afterLogin = true;
     const { error } = await sb.auth.signInWithPassword({ email, password });
     if (error) {
       afterLogin = false;
       btn.disabled = false;
-      btn.textContent = "Log masuk";
+      btn.textContent = "Log Masuk";
+      btn.classList.remove("loading");
+      shakeCard();
       err.textContent = /invalid login/i.test(error.message) ? "Emel atau kata laluan tidak betul." : "Log masuk gagal: " + error.message;
     }
   }
@@ -1226,6 +1229,45 @@ else if (action === "folder") {
       ? `<span class="tp-user">${esc(session.user.email)}</span><button type="button" class="tp-btn" data-action="logout">Log keluar</button>`
       : `<button type="button" class="tp-btn primary" data-action="login">Log masuk</button>`;
   }
+
+  // ---------- Animasi ----------
+
+  const reduceMotion = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function shakeCard() {
+    const c = document.querySelector(".lg-card");
+    if (!c) return;
+    c.classList.remove("shake");
+    void c.offsetWidth;
+    c.classList.add("shake");
+  }
+
+  function lgAnimate() {
+    if (reduceMotion) return;
+    document.querySelectorAll("[data-lgcount]").forEach(el => {
+      const end = Number(el.dataset.lgcount), t0 = performance.now() + 700, dur = 1300;
+      el.textContent = "0";
+      const step = now => {
+        const k = Math.min(Math.max((now - t0) / dur, 0), 1);
+        el.textContent = Math.round(end * (1 - Math.pow(1 - k, 3)));
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    });
+  }
+
+  // Kesan riak bila butang ditekan
+  document.addEventListener("pointerdown", e => {
+    const b = e.target.closest(".btn-add, .btn-save, .btn-nav, .tp-btn, .lg-btn, .lg-tab, .adm-fields button, .adm-acts button, .activity-actions button");
+    if (!b || b.disabled || reduceMotion) return;
+    const r = b.getBoundingClientRect();
+    const d = Math.max(r.width, r.height) * 2;
+    const dot = document.createElement("span");
+    dot.className = "ripple";
+    dot.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+    b.appendChild(dot);
+    setTimeout(() => dot.remove(), 650);
+  });
 
   // ---------- Keyboard ----------
 
@@ -1381,7 +1423,8 @@ function crumb() {
             class="branch-card"
             data-action="cat"
             data-i="${i}">
-            <h3>${esc(category)}</h3>${homeStats ? `<span class="card-count">${homeStats.filter(r => r.category === category && r.item_type !== "folder").length} dokumen</span>` : ""}
+            <span class="bc-ico">${ico(["chart", "target", "building"][i] || "folder")}</span><h3>${esc(category)}</h3>${homeStats ? `<span class="card-count">${homeStats.filter(r => r.category === category && r.item_type !== "folder").length} dokumen</span>` : ""}
+          <span class="bc-go" aria-hidden="true">Buka &rarr;</span>
           </button>
         `).join("")}
       </div>
