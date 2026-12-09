@@ -46,6 +46,8 @@ const sb = window.supabase.createClient(
   let adminError = "";
   let afterLogin = false;
   let wantAdmin = location.hash === "#admin";
+  let loginAs = "user";
+  let loginMsg = "";
 
   // ---------- Helpers ----------
 
@@ -561,6 +563,29 @@ async function saveResource(fields) {
       openAdmin();
       return;
     }
+    if (action === "lp-login") {
+      doLoginPage(el);
+      return;
+    }
+    if (action === "lp-tab") {
+      loginAs = el.dataset.role;
+      loginMsg = "";
+      document.querySelectorAll(".lg-tab").forEach(b => {
+        const on = b.dataset.role === loginAs;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-selected", on);
+      });
+      const e = document.getElementById("lp-err");
+      if (e) e.textContent = "";
+      return;
+    }
+    if (action === "lp-eye") {
+      const i = document.getElementById("lp-pass");
+      const show = i.type === "password";
+      i.type = show ? "text" : "password";
+      el.textContent = show ? "Sembunyi" : "Papar";
+      return;
+    }
     if (action.startsWith("adm-")) {
       adminAction(action, el);
       return;
@@ -660,10 +685,7 @@ else if (action === "folder") {
     } else if (action === "save") {
       onSave(el);
     } else if (action === "login") {
-      editingResource = null;
-      view.showModal = true;
-      view.formType = "login";
-      render();
+      openLogin();
     } else if (action === "do-login") {
       doLogin(el);
     } else if (action === "logout") {
@@ -767,7 +789,7 @@ else if (action === "folder") {
 
   // URL boleh dikongsi: #c=<kategori>&f=<folder>
   function syncHash() {
-    const h = view.screen === "admin" ? "#admin" : view.screen === "home" || !view.category
+    const h = view.screen === "admin" ? "#admin" : view.screen === "login" ? "#login" : view.screen === "home" || !view.category
       ? ""
       : "#c=" + CATEGORIES.indexOf(view.category) +
         (view.folderId != null ? "&f=" + encodeURIComponent(view.folderId) : "");
@@ -777,6 +799,7 @@ else if (action === "folder") {
   }
 
   async function routeFromHash() {
+    if (location.hash === "#login" && !session) { openLogin(); return; }
     if (location.hash === "#admin" && isAdmin()) { openAdmin(); return; }
     const m = location.hash.match(/^#c=(\d+)(?:&f=(.+))?$/);
     const cat = m ? CATEGORIES[Number(m[1])] : null;
@@ -904,7 +927,7 @@ else if (action === "folder") {
       <div class="sb-foot">${session
         ? `<div class="sb-user" title="${esc(session.user.email)}"><span class="sb-avatar">${esc(session.user.email.charAt(0).toUpperCase())}</span><span class="sb-label">${esc(session.user.email)}</span></div>` +
           (isAdmin() ? item("admin", "Panel admin", "shield", { active: view.screen === "admin" }) : "") + item("logout", "Log keluar", "logout")
-        : item("login", "Log masuk staf", "login")}</div>`;
+        : item("login", "Log masuk", "login", { active: view.screen === "login" })}</div>`;
   }
 
   function sidebarAction(a) {
@@ -956,10 +979,17 @@ else if (action === "folder") {
     } else {
       profile = data;
     }
-    const go = (wantAdmin || afterLogin) && isAdmin();
+    if (afterLogin && loginAs === "admin" && !isAdmin()) {
+      loginMsg = "Akaun ini bukan akaun pentadbir. Sila gunakan tab Pengguna.";
+      afterLogin = false;
+      sb.auth.signOut();
+      return;
+    }
+    const go = (wantAdmin || (afterLogin && loginAs === "admin")) && isAdmin();
     wantAdmin = false;
     afterLogin = false;
     if (go) { openAdmin(); return; }
+    if (view.screen === "login") { view = { screen: "home" }; loadHome(); }
     render();
   }
 
@@ -1115,6 +1145,88 @@ else if (action === "folder") {
     loadAdminData();
   });
 
+  // ---------- Halaman Log Masuk ----------
+
+  function loginPageHtml() {
+    const sch = window.DEMOGRAFI ? window.DEMOGRAFI.sekolah.jumlah : 131;
+    const tab = (role, label) =>
+      `<button type="button" role="tab" class="lg-tab${loginAs === role ? " on" : ""}" aria-selected="${loginAs === role}" data-action="lp-tab" data-role="${role}">${label}</button>`;
+    return `<section class="lg">
+      <aside class="lg-left">
+        <div class="lg-brand">
+          <div class="lg-badge">ER</div>
+          <div><strong>PEJABAT PENDIDIKAN DAERAH MUAR</strong><span>Sektor Perancangan</span></div>
+        </div>
+        <div class="lg-hero">
+          <span class="lg-eyebrow">Pusat repositori digital</span>
+          <h1 class="lg-title">e-Repo</h1>
+          <h2>Repositori Fail<br>Sektor Perancangan</h2>
+          <p>Pusat repositori berpusat untuk pengurusan data, pelan strategik dan infrastruktur pendidikan PPD Muar.</p>
+          <div class="lg-stats">
+            <div><strong>${sch}</strong><span>Sekolah</span></div>
+            <div><strong>${CATEGORIES.length}</strong><span>Kategori repositori</span></div>
+          </div>
+        </div>
+        <small>© ${new Date().getFullYear()} PPD Muar. Hak cipta terpelihara.</small>
+      </aside>
+      <main class="lg-right">
+        <div class="lg-card">
+          <span class="lg-kicker">Portal rasmi e-Repo</span>
+          <h2>Selamat Datang</h2>
+          <p class="lg-sub">Sila log masuk untuk mengakses sistem.</p>
+          <div class="lg-tabs" role="tablist">${tab("user", "Pengguna")}${tab("admin", "Pentadbir")}</div>
+          <label for="lp-email">Emel</label>
+          <input id="lp-email" type="email" autocomplete="username" placeholder="CONTOH: nama@contoh.com">
+          <label for="lp-pass">Kata Laluan</label>
+          <div class="lg-pw">
+            <input id="lp-pass" type="password" autocomplete="current-password" placeholder="Masukkan kata laluan">
+            <button type="button" class="lg-eye" data-action="lp-eye" aria-label="Papar atau sembunyi kata laluan">Papar</button>
+          </div>
+          <p class="lg-err" id="lp-err" role="alert">${esc(loginMsg)}</p>
+          <button type="button" class="lg-btn" data-action="lp-login">Log Masuk</button>
+          <p class="lg-help">Lupa kata laluan?<br>Sila hubungi pentadbir e-Repo.</p>
+          <button type="button" class="lg-visitor" data-action="home">Teruskan sebagai pelawat (baca sahaja)</button>
+          <div class="lg-foot">E-REPO V2.0 &nbsp;&bull;&nbsp; PPD MUAR</div>
+        </div>
+      </main>
+    </section>`;
+  }
+
+  function openLogin() {
+    loadToken++;
+    loading = false;
+    if (session) { view = { screen: "home" }; loadHome(); render(); return; }
+    loginMsg = "";
+    view = { screen: "login" };
+    render();
+    setTimeout(() => { const e = document.getElementById("lp-email"); if (e) e.focus(); }, 50);
+  }
+
+  async function doLoginPage(btn) {
+    const email = document.getElementById("lp-email").value.trim();
+    const password = document.getElementById("lp-pass").value;
+    const err = document.getElementById("lp-err");
+    err.textContent = "";
+    loginMsg = "";
+    if (!email || !password) { err.textContent = "Sila masukkan emel dan kata laluan."; return; }
+    btn.disabled = true;
+    btn.textContent = "Sedang log masuk...";
+    afterLogin = true;
+    const { error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) {
+      afterLogin = false;
+      btn.disabled = false;
+      btn.textContent = "Log masuk";
+      err.textContent = /invalid login/i.test(error.message) ? "Emel atau kata laluan tidak betul." : "Log masuk gagal: " + error.message;
+    }
+  }
+
+  function topActHtml() {
+    return session
+      ? `<span class="tp-user">${esc(session.user.email)}</span><button type="button" class="tp-btn" data-action="logout">Log keluar</button>`
+      : `<button type="button" class="tp-btn primary" data-action="login">Log masuk</button>`;
+  }
+
   // ---------- Keyboard ----------
 
   document.addEventListener("keydown", e => {
@@ -1128,8 +1240,8 @@ else if (action === "folder") {
         editingResource = null;
         render();
       }
-    } else if (e.key === "Enter" && view.showModal && e.target.tagName === "INPUT") {
-      const saveBtn = root.querySelector('[data-action="save"], [data-action="do-login"]');
+    } else if (e.key === "Enter" && e.target.tagName === "INPUT" && (view.showModal || view.screen === "login")) {
+      const saveBtn = root.querySelector('[data-action="save"], [data-action="do-login"], [data-action="lp-login"]');
       if (saveBtn) saveBtn.click();
     }
   });
@@ -1193,7 +1305,7 @@ else if (action === "folder") {
 
   
 function crumb() {
-    if (view.screen === "admin") return "";
+    if (view.screen === "admin" || view.screen === "login") return "";
   if (view.screen === "home") return "";
 
   // Find the current folder and its parent folders.
@@ -1606,7 +1718,7 @@ function modal() {
     `<aside id="spm-sidebar" class="sb" aria-label="Menu sisi"></aside>` +
     `<div class="sb-overlay" data-action="sb-close"></div>` +
     `<div class="spm-content">` +
-      `<button type="button" class="sb-burger" data-action="sb-open" aria-label="Buka menu">${ico("menu")}<span>e-Repo Perancangan</span></button>` +
+      `<div class="sb-top"><button type="button" class="sb-burger" data-action="sb-open" aria-label="Buka menu">${ico("menu")}<span>e-Repo Perancangan</span></button><div id="sb-topact" class="sb-topact"></div></div>` +
       header() +
       `<div id="spm-view"></div>` +
       `<footer class="home-footer"><strong>SEKTOR PERANCANGAN — PPD MUAR</strong></footer>` +
@@ -1617,6 +1729,10 @@ function modal() {
 
   function render() {
     syncHash();
+    root.classList.toggle("scr-login", view.screen === "login");
+    root.classList.toggle("scr-plain", view.screen === "login" || view.screen === "admin");
+    const ta = document.getElementById("sb-topact");
+    if (ta) ta.innerHTML = topActHtml();
     const sbEl = document.getElementById("spm-sidebar");
     if (sbEl) sbEl.innerHTML = sidebarHtml();
     const target = document.getElementById("spm-view");
@@ -1625,7 +1741,7 @@ function modal() {
     target.innerHTML =
       authBar() +
       crumb() +
-      (view.screen === "admin" ? adminHtml() : view.screen === "home" ? screenHome() : screenDashboard()) +
+      (view.screen === "login" ? loginPageHtml() : view.screen === "admin" ? adminHtml() : view.screen === "home" ? screenHome() : screenDashboard()) +
       (view.showModal ? modal() : "");
 
     if (view.showModal) {

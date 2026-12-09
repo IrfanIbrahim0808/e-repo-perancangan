@@ -37,6 +37,8 @@
     swasta: { sekolah: 6, tadika: 106, pusat: 89 }
   };
 
+  window.DEMOGRAFI = DATA;
+
   // ===================== RENDER =====================
   const fmt = n => Number(n).toLocaleString("en-US");
   const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
