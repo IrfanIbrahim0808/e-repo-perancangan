@@ -39,6 +39,13 @@ const sb = window.supabase.createClient(
   let homeStats = null;
   let movingResource = null;
   let activityRows = null;
+  let profile = null;
+  let adminTab = "ringkasan";
+  let adminUsers = null;
+  let adminLog = null;
+  let adminError = "";
+  let afterLogin = false;
+  let wantAdmin = location.hash === "#admin";
 
   // ---------- Helpers ----------
 
@@ -543,6 +550,14 @@ async function saveResource(fields) {
       sidebarAction(action);
       return;
     }
+    if (action === "admin") {
+      openAdmin();
+      return;
+    }
+    if (action.startsWith("adm-")) {
+      adminAction(action, el);
+      return;
+    }
     if (action === "goto") {
       gotoSection(el.dataset.target);
       return;
@@ -682,6 +697,7 @@ else if (action === "folder") {
       showSiscAlert("Log masuk gagal: " + error.message);
       return;
     }
+    afterLogin = true;
     view.showModal = false;
     render();
   }
@@ -744,7 +760,7 @@ else if (action === "folder") {
 
   // URL boleh dikongsi: #c=<kategori>&f=<folder>
   function syncHash() {
-    const h = view.screen === "home" || !view.category
+    const h = view.screen === "admin" ? "#admin" : view.screen === "home" || !view.category
       ? ""
       : "#c=" + CATEGORIES.indexOf(view.category) +
         (view.folderId != null ? "&f=" + encodeURIComponent(view.folderId) : "");
@@ -754,6 +770,7 @@ else if (action === "folder") {
   }
 
   async function routeFromHash() {
+    if (location.hash === "#admin" && isAdmin()) { openAdmin(); return; }
     const m = location.hash.match(/^#c=(\d+)(?:&f=(.+))?$/);
     const cat = m ? CATEGORIES[Number(m[1])] : null;
     if (!cat) {
@@ -809,7 +826,7 @@ else if (action === "folder") {
   }
 
   async function logActivity(action, title) {
-    if (!session) return;
+    if (!isStaff()) return;
     try {
       await sb.from("activity_log").insert({
         user_email: session.user.email,
@@ -851,6 +868,7 @@ else if (action === "folder") {
       logout: '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>',
       chevron: '<path d="M15 6l-6 6 6 6"/>',
       menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+      shield: '<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
       folder: '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>'
     };
     return `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || P.folder}</svg>`;
@@ -878,7 +896,7 @@ else if (action === "folder") {
       </nav>
       <div class="sb-foot">${session
         ? `<div class="sb-user" title="${esc(session.user.email)}"><span class="sb-avatar">${esc(session.user.email.charAt(0).toUpperCase())}</span><span class="sb-label">${esc(session.user.email)}</span></div>` +
-          item("log", "Log aktiviti", "log") + item("logout", "Log keluar", "logout")
+          (isAdmin() ? item("admin", "Panel admin", "shield", { active: view.screen === "admin" }) : "") + item("logout", "Log keluar", "logout")
         : item("login", "Log masuk staf", "login")}</div>`;
   }
 
@@ -910,6 +928,185 @@ else if (action === "folder") {
     };
     go();
   }
+
+  // ---------- Peranan & Panel Admin ----------
+
+  function isStaff() {
+    return !!session && !!profile && profile.active !== false && (profile.role === "admin" || profile.role === "staff");
+  }
+  function isAdmin() { return isStaff() && profile.role === "admin"; }
+
+  async function loadProfile() {
+    if (!session) return;
+    const { data, error } = await sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle();
+    if (error) {
+      profile = { role: "staff", active: true };   // jadual profiles belum dicipta: berfungsi seperti sebelum ini
+    } else if (!data || data.active === false) {
+      profile = null;
+      showSiscAlert(!data ? "Akaun anda belum didaftarkan. Sila hubungi admin." : "Akaun anda telah dinyahaktifkan. Sila hubungi admin.");
+      sb.auth.signOut();
+      return;
+    } else {
+      profile = data;
+    }
+    const go = (wantAdmin || afterLogin) && isAdmin();
+    wantAdmin = false;
+    afterLogin = false;
+    if (go) { openAdmin(); return; }
+    render();
+  }
+
+  function openAdmin() {
+    if (!isAdmin()) return;
+    loadToken++;
+    loading = false;
+    view = { screen: "admin" };
+    searchQuery = "";
+    searchYear = "";
+    render();
+    loadAdminData();
+  }
+
+  async function adminApi(body) {
+    const { data, error } = await sb.functions.invoke("admin-users", { body });
+    if (error) {
+      let msg = error.message;
+      try { const j = await error.context.json(); if (j.error) msg = j.error; } catch (e) {}
+      throw new Error(msg);
+    }
+    if (data && data.error) throw new Error(data.error);
+    return data;
+  }
+
+  async function loadAdminData() {
+    adminUsers = null;
+    adminLog = null;
+    adminError = "";
+    if (view.screen === "admin") render();
+    try { adminUsers = (await adminApi({ action: "list" })).users || []; }
+    catch (e) { adminUsers = []; adminError = e.message; }
+    if (!homeStats) await loadHome();
+    const { data } = await sb.from("activity_log").select("*").order("created_at", { ascending: false }).limit(100);
+    adminLog = data || [];
+    if (view.screen === "admin") render();
+  }
+
+  function genPassword() {
+    const a = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    return Array.from(crypto.getRandomValues(new Uint32Array(12)), n => a[n % a.length]).join("");
+  }
+
+  function adminSummary() {
+    const docs = (homeStats || []).filter(r => r.item_type !== "folder");
+    const cut = Date.now() - 30 * 864e5;
+    const recent = docs.filter(r => new Date(r.created_at).getTime() > cut).length;
+    const users = adminUsers || [];
+    const tiles = [
+      [users.filter(u => u.active).length, "Pengguna aktif"],
+      [users.filter(u => u.active && u.role === "admin").length, "Admin"],
+      [docs.length, "Dokumen"],
+      [recent, "Ditambah 30 hari"]
+    ];
+    const counts = CATEGORIES.map(c => docs.filter(r => r.category === c).length);
+    const max = Math.max(1, ...counts);
+    return `<div class="adm-tiles">${tiles.map(([n, l]) => `<div><strong>${n}</strong><span>${l}</span></div>`).join("")}</div>
+      <h3 class="adm-h3">Dokumen mengikut kategori</h3>
+      ${CATEGORIES.map((c, i) => `<div class="adm-bar"><span>${esc(c)}</span><div><i style="width:${(counts[i] / max) * 100}%"></i></div><b>${counts[i]}</b></div>`).join("")}`;
+  }
+
+  function adminUsersHtml() {
+    const form = `<div class="adm-form">
+      <h3 class="adm-h3">Tambah pengguna</h3>
+      <div class="adm-fields">
+        <input id="adm-name" placeholder="Nama penuh" autocomplete="off">
+        <input id="adm-email" type="email" placeholder="Emel" autocomplete="off">
+        <input id="adm-pass" placeholder="Kata laluan sementara (min 8)" autocomplete="off">
+        <select id="adm-role"><option value="staff">Staf</option><option value="admin">Admin</option></select>
+        <button type="button" data-action="adm-gen">Jana kata laluan</button>
+        <button type="button" class="btn-save" data-action="adm-create">Cipta pengguna</button>
+      </div>
+      <p class="adm-hint">Berikan kata laluan sementara kepada pengguna secara terus. Mereka log masuk dengan emel ini.</p>
+    </div>`;
+    if (adminUsers === null) return form + "<p>Memuatkan...</p>";
+    const err = adminError ? `<p class="adm-err">Senarai pengguna tidak dapat dimuatkan: ${esc(adminError)}</p>` : "";
+    const rows = adminUsers.map(u => {
+      const self = session && u.id === session.user.id;
+      const last = u.last_sign_in_at ? new Date(u.last_sign_in_at).toLocaleDateString("ms-MY") : "Belum log masuk";
+      return `<div class="adm-row">
+        <div class="adm-who"><strong>${esc(u.full_name || "-")}${self ? " (anda)" : ""}</strong><span>${esc(u.email)}</span></div>
+        <select data-adm-role="${esc(u.id)}" data-email="${esc(u.email)}" ${self ? "disabled" : ""} aria-label="Peranan">
+          <option value="staff" ${u.role === "staff" ? "selected" : ""}>Staf</option>
+          <option value="admin" ${u.role === "admin" ? "selected" : ""}>Admin</option>
+        </select>
+        <span class="adm-badge ${u.active ? "ok" : "off"}">${u.active ? "Aktif" : "Tidak aktif"}</span>
+        <span class="adm-hint">${esc(last)}</span>
+        <div class="adm-acts">
+          <button type="button" data-action="adm-reset" data-id="${esc(u.id)}" data-email="${esc(u.email)}">Kata laluan</button>
+          ${self ? "" : `<button type="button" data-action="adm-toggle" data-id="${esc(u.id)}" data-email="${esc(u.email)}" data-active="${u.active ? 0 : 1}">${u.active ? "Nyahaktif" : "Aktifkan"}</button>`}
+        </div>
+      </div>`;
+    }).join("");
+    return form + err + `<h3 class="adm-h3">Senarai pengguna (${adminUsers.length})</h3>` + (rows || "<p>Tiada pengguna.</p>");
+  }
+
+  function adminLogHtml() {
+    if (adminLog === null) return "<p>Memuatkan...</p>";
+    if (!adminLog.length) return "<p>Tiada rekod.</p>";
+    return adminLog.map(a => `<div class="log-row"><strong>${esc(a.action)}</strong> ${esc(a.item_title)}<span>${esc(a.user_email)}, ${esc(new Date(a.created_at).toLocaleString("ms-MY"))}${a.category ? ", " + esc(a.category) : ""}</span></div>`).join("");
+  }
+
+  function adminHtml() {
+    if (!isAdmin()) return '<div class="adm"><p>Akses ditolak. Halaman ini untuk admin sahaja.</p></div>';
+    const tabs = [["ringkasan", "Ringkasan"], ["pengguna", "Pengguna"], ["log", "Log aktiviti"]];
+    const body = adminTab === "pengguna" ? adminUsersHtml() : adminTab === "log" ? adminLogHtml() : adminSummary();
+    return `<section class="adm">
+      <div class="adm-head"><h2>Panel Admin</h2><p>Urus pengguna dan pantau aktiviti repositori.</p></div>
+      <div class="adm-tabs" role="tablist">${tabs.map(([k, t]) =>
+        `<button type="button" role="tab" aria-selected="${adminTab === k}" class="adm-tab${adminTab === k ? " on" : ""}" data-action="adm-tab" data-tab="${k}">${t}</button>`).join("")}</div>
+      ${body}
+    </section>`;
+  }
+
+  async function adminAction(act, el) {
+    if (act === "adm-tab") { adminTab = el.dataset.tab; render(); return; }
+    if (act === "adm-gen") { document.getElementById("adm-pass").value = genPassword(); return; }
+    const val = id => document.getElementById(id).value.trim();
+    try {
+      if (act === "adm-create") {
+        const body = { action: "create", full_name: val("adm-name"), email: val("adm-email"), password: val("adm-pass"), role: val("adm-role") };
+        if (!body.email || body.password.length < 8) { showSiscAlert("Sila isi emel dan kata laluan sementara (min 8 aksara)."); return; }
+        el.disabled = true;
+        await adminApi(body);
+        logActivity("cipta pengguna", body.email);
+        showSiscAlert("Pengguna dicipta: " + body.email + ". Berikan kata laluan sementara kepada mereka.");
+      } else if (act === "adm-toggle") {
+        const on = el.dataset.active === "1";
+        await adminApi({ action: "update", id: el.dataset.id, active: on });
+        logActivity(on ? "aktifkan pengguna" : "nyahaktif pengguna", el.dataset.email);
+      } else if (act === "adm-reset") {
+        const pw = prompt("Kata laluan baharu untuk " + el.dataset.email + " (min 8 aksara):");
+        if (!pw) return;
+        if (pw.length < 8) { showSiscAlert("Kata laluan terlalu pendek (min 8 aksara)."); return; }
+        await adminApi({ action: "reset_password", id: el.dataset.id, password: pw });
+        logActivity("tukar kata laluan", el.dataset.email);
+        showSiscAlert("Kata laluan telah ditukar.");
+      }
+      await loadAdminData();
+    } catch (e) {
+      showSiscAlert("Gagal: " + e.message);
+      el.disabled = false;
+    }
+  }
+
+  root.addEventListener("change", async e => {
+    const id = e.target.dataset && e.target.dataset.admRole;
+    if (!id) return;
+    try {
+      await adminApi({ action: "update", id, role: e.target.value });
+      logActivity("ubah peranan", e.target.dataset.email + " kepada " + e.target.value);
+    } catch (err) { showSiscAlert("Gagal: " + err.message); }
+    loadAdminData();
+  });
 
   // ---------- Keyboard ----------
 
@@ -989,6 +1186,7 @@ else if (action === "folder") {
 
   
 function crumb() {
+    if (view.screen === "admin") return "";
   if (view.screen === "home") return "";
 
   // Find the current folder and its parent folders.
@@ -1108,10 +1306,10 @@ function galleryHtml() {
   return filtered.map(r => {
     const id = esc(r.id);
     const title = esc(r.title);
-    const manage = session
+    const manage = isStaff()
       ? `<button type="button" data-action="edit" data-id="${id}">Edit</button>` +
         `<button type="button" data-action="move" data-id="${id}">Pindah</button>` +
-        `<button type="button" class="btn-del" data-action="del" data-id="${id}">Padam</button>`
+        (isAdmin() ? `<button type="button" class="btn-del" data-action="del" data-id="${id}">Padam</button>` : "")
       : "";
 
     // Folder cards open inside e-Repo.
@@ -1222,7 +1420,7 @@ function galleryHtml() {
               .map(([v, t]) => `<option value="${v}" ${v === sortBy ? "selected" : ""}>${t}</option>`).join("")}
           </select>
           <button type="button" class="btn-nav" data-action="export">⬇ CSV</button>
-          ${session ? `<button type="button" class="btn-add" data-action="add">+ Tambah</button>` : ""}
+          ${isStaff() ? `<button type="button" class="btn-add" data-action="add">+ Tambah</button>` : ""}
         </div>
       </div>
 
@@ -1420,7 +1618,7 @@ function modal() {
     target.innerHTML =
       authBar() +
       crumb() +
-      (view.screen === "home" ? screenHome() : screenDashboard()) +
+      (view.screen === "admin" ? adminHtml() : view.screen === "home" ? screenHome() : screenDashboard()) +
       (view.showModal ? modal() : "");
 
     if (view.showModal) {
@@ -1432,7 +1630,11 @@ function modal() {
   const setSession = sess => {
     const changed = (sess && sess.user && sess.user.id) !== (session && session.user && session.user.id);
     session = sess;
-    if (changed) render();
+    if (!sess) profile = null;
+    if (changed) {
+      render();
+      if (sess) loadProfile();
+    }
   };
   sb.auth.getSession().then(({ data }) => setSession(data.session)).catch(() => {});
   sb.auth.onAuthStateChange((_event, sess) => setSession(sess));
