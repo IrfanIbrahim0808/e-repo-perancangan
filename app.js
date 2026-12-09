@@ -333,6 +333,13 @@ const sb = window.supabase.createClient(
   }
 
   
+function friendlyDbError(m) {
+  m = String(m || "");
+  return /row-level security|permission denied/i.test(m)
+    ? m + " (Pangkalan data menolak tindakan ini. Sila maklumkan admin.)"
+    : m;
+}
+
 async function saveResource(fields) {
   const payload = {
     category: view.category,
@@ -369,7 +376,7 @@ async function saveResource(fields) {
       showSiscAlert(
         (editingResource
           ? "Gagal mengemaskini: "
-          : "Gagal menambah: ") + error.message
+          : "Gagal menambah: ") + friendlyDbError(error.message)
       );
       return false;
     }
@@ -1021,7 +1028,7 @@ else if (action === "folder") {
         <input id="adm-name" placeholder="Nama penuh" autocomplete="off">
         <input id="adm-email" type="email" placeholder="Emel" autocomplete="off">
         <input id="adm-pass" placeholder="Kata laluan sementara (min 8)" autocomplete="off">
-        <select id="adm-role"><option value="staff">Staf</option><option value="admin">Admin</option></select>
+        <select id="adm-role"><option value="staff">Pengguna</option><option value="admin">Admin</option></select>
         <button type="button" data-action="adm-gen">Jana kata laluan</button>
         <button type="button" class="btn-save" data-action="adm-create">Cipta pengguna</button>
       </div>
@@ -1035,7 +1042,7 @@ else if (action === "folder") {
       return `<div class="adm-row">
         <div class="adm-who"><strong>${esc(u.full_name || "-")}${self ? " (anda)" : ""}</strong><span>${esc(u.email)}</span></div>
         <select data-adm-role="${esc(u.id)}" data-email="${esc(u.email)}" ${self ? "disabled" : ""} aria-label="Peranan">
-          <option value="staff" ${u.role === "staff" ? "selected" : ""}>Staf</option>
+          <option value="staff" ${u.role === "staff" ? "selected" : ""}>Pengguna</option>
           <option value="admin" ${u.role === "admin" ? "selected" : ""}>Admin</option>
         </select>
         <span class="adm-badge ${u.active ? "ok" : "off"}">${u.active ? "Aktif" : "Tidak aktif"}</span>
@@ -1309,7 +1316,7 @@ function galleryHtml() {
     const manage = isStaff()
       ? `<button type="button" data-action="edit" data-id="${id}">Edit</button>` +
         `<button type="button" data-action="move" data-id="${id}">Pindah</button>` +
-        (isAdmin() ? `<button type="button" class="btn-del" data-action="del" data-id="${id}">Padam</button>` : "")
+        (isStaff() ? `<button type="button" class="btn-del" data-action="del" data-id="${id}">Padam</button>` : "")
       : "";
 
     // Folder cards open inside e-Repo.
