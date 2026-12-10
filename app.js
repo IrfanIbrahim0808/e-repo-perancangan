@@ -15,7 +15,9 @@ const sb = window.supabase.createClient(
   const CATEGORIES = [
     "Data & Unjuran Sekolah",
     "Pelan Strategik & Pemantauan",
-    "Infrastruktur & Pembangunan"
+    "Infrastruktur & Pembangunan",
+    "Pentadbiran Am",
+    "Kualiti & Maklum Balas"
   ];
 
   const root = document.getElementById("spm-app");
@@ -900,6 +902,8 @@ else if (action === "folder") {
       logout: '<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>',
       chevron: '<path d="M15 6l-6 6 6 6"/>',
       menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+      clipboard: '<rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4h6v3H9zM9 12h6M9 16h4"/>',
+      award: '<circle cx="12" cy="9" r="6"/><path d="M8.5 14.5L7 21l5-3 5 3-1.5-6.5"/><path d="M9.5 9l2 2 3-3.5"/>',
       shield: '<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
       folder: '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>'
     };
@@ -909,7 +913,7 @@ else if (action === "folder") {
   function sidebarHtml() {
     const item = (act, label, icon, o = {}) =>
       `<button type="button" class="sb-item${o.active ? " active" : ""}" data-action="${act}" ${o.attrs || ""} title="${esc(label)}"${o.active ? ' aria-current="page"' : ""}>${ico(icon)}<span class="sb-label">${esc(label)}</span></button>`;
-    const icons = ["chart", "target", "building"];
+    const icons = ["chart", "target", "building", "clipboard", "award"];
     const cats = CATEGORIES.map((c, i) =>
       item("cat", c, icons[i] || "folder", { active: view.screen !== "home" && view.category === c, attrs: `data-i="${i}"` })
     ).join("");
@@ -1423,7 +1427,7 @@ function crumb() {
             class="branch-card"
             data-action="cat"
             data-i="${i}">
-            <span class="bc-ico">${ico(["chart", "target", "building"][i] || "folder")}</span><h3>${esc(category)}</h3>${homeStats ? `<span class="card-count">${homeStats.filter(r => r.category === category && r.item_type !== "folder").length} dokumen</span>` : ""}
+            <span class="bc-ico">${ico(["chart", "target", "building", "clipboard", "award"][i] || "folder")}</span><h3>${esc(category)}</h3>${homeStats ? `<span class="card-count">${homeStats.filter(r => r.category === category && r.item_type !== "folder").length} dokumen</span>` : ""}
           <span class="bc-go" aria-hidden="true">Buka &rarr;</span>
           </button>
         `).join("")}

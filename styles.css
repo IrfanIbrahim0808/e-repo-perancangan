@@ -957,3 +957,8 @@ button.branch-card { font: inherit; width: 100%; }
   #spm-app.sb-collapsed .spm-content { margin-left: 78px; }
   #spm-app.scr-login .spm-content { margin-left: 0; }
 }
+
+
+/* ---- Kad kategori: 5 kad, baris terakhir di tengah ---- */
+.cards-grid { display: flex; flex-wrap: wrap; justify-content: center; max-width: 960px; }
+.cards-grid > .branch-card { width: auto; flex: 0 1 calc((100% - 40px) / 3); min-width: 250px; }
